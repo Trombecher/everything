@@ -286,12 +286,11 @@ impl Knowledge {
                         source: Box::new(source),
                     })?;
 
-                self.object_is_valid(&construction.value)
-                    .map_err(|source| InvalidObjectError::InvalidValue {
-                        construction: construction.clone(),
-                        source: Box::new(source),
-                    })?;
-
+                // Check the constructor's role before validating the value. An
+                // undeclared constructor is the root cause of the invalidity
+                // even when that constructor's value would also be invalid, and
+                // reporting it first avoids a diagnostic that only describes
+                // some unrelated structural problem deep inside the value.
                 if self
                     .property_constructor_constraint(&construction.constructor)
                     .is_none()
@@ -300,6 +299,12 @@ impl Knowledge {
                         constructor: (*construction.constructor).clone(),
                     });
                 }
+
+                self.object_is_valid(&construction.value)
+                    .map_err(|source| InvalidObjectError::InvalidValue {
+                        construction: construction.clone(),
+                        source: Box::new(source),
+                    })?;
 
                 Ok(())
             }

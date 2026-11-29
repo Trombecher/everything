@@ -220,6 +220,40 @@ fn unknown_constructor_makes_knowledge_invalid() {
 }
 
 #[test]
+fn unknown_constructor_is_reported_before_an_invalid_value() {
+    let mut knowledge = BASE.clone();
+
+    let constructor = Atom(1701);
+    let value = construction(Atom(1703), Atom(1704));
+    let construction = construction(constructor, value);
+
+    knowledge.add_statement(Statement {
+        atom: Atom(1700),
+        object: construction.clone(),
+    });
+
+    assert_eq!(
+        knowledge.object_is_valid(&construction),
+        Err(InvalidObjectError::NotAPropertyConstructor {
+            constructor: constructor.into(),
+        })
+    );
+    assert_eq!(
+        knowledge.is_valid(),
+        Err(InvalidKnowledgeError::InvalidStatement {
+            atom: Atom(1700),
+            property: construction.clone(),
+            source: Box::new(InvalidPropertyError::InvalidObject {
+                property: construction,
+                source: Box::new(InvalidObjectError::NotAPropertyConstructor {
+                    constructor: constructor.into(),
+                }),
+            }),
+        })
+    );
+}
+
+#[test]
 fn only_exact_true_accepts_a_property() {
     let mut knowledge = BASE.clone();
 
