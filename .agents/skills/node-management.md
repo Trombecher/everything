@@ -400,9 +400,9 @@ meaning.
 - `docs/design/` — add or update a design note when semantics are contested.
 - `docs/spec/File Format v1.md` — change only if the node introduces a
   format-level reserved representation; ordinary node atoms do not.
-- `docs/public/1 - Objects.md` and `docs/public/2 - Knowledge.md` — update
-  only if the node changes the object or knowledge model, not merely its
-  computation.
+- `docs/public/1 - Objects.md`, `docs/public/2 - Knowledge.md`, and
+  `docs/public/4 - Validation.md` — update only if the node changes the object,
+  knowledge, or validation model, not merely its computation.
 
 ## Renaming and Removing Nodes
 

@@ -131,7 +131,7 @@ impl Composite {
     }
 
     /// Creates a composite that is the set with the given `items`, as defined
-    /// in chapter 4 of the common models.
+    /// in chapter 5 of the common models.
     ///
     /// Every item becomes a `contains ·· %item%` member (see [`SetComposite`]),
     /// so the result has set semantics regardless of which specialization

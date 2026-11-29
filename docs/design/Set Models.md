@@ -1,6 +1,6 @@
 # Set Models
 
-> **Status: resolved.** The open set model is now part of the public documentation. Every atom and every composite is a set; its items are the values of its `contains ·· %item%` properties. The model is defined in [`docs/public/4 - Common Models.md`](../public/4%20-%20Common%20Models.md#sets), the set operations are described in [`docs/public/3 - Computation.md`](../public/3%20-%20Computation.md#sets), and the validity rule that motivated the change is in [`docs/public/2 - Knowledge.md`](../public/2%20-%20Knowledge.md#valid-objects).
+> **Status: resolved.** The open set model is now part of the public documentation. Every atom and every composite is a set; its items are the values of its `contains ·· %item%` properties. The model is defined in [`docs/public/5 - Common Models.md`](../public/5%20-%20Common%20Models.md#sets), the set operations are described in [`docs/public/3 - Computation.md`](../public/3%20-%20Computation.md#sets), and the validity rule that motivated the change is in [`docs/public/4 - Validation.md`](../public/4%20-%20Validation.md#validation-of-objects).
 >
 > This document is kept as the design record. It describes the older object model, why that model was chosen, and why it was replaced. The historical description uses today's notation so that it can be compared directly with the current documentation.
 

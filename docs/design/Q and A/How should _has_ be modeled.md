@@ -33,7 +33,7 @@ So option A and option B differ structurally, but neither introduces a new "has"
 
 #### Option A: `this_plane is having_wing_count : 4`
 
-This is the model's native shape. `having_wing_count` is a `property_constructor`, and the subject is the actual plane when the property is checked (`Knowledge.md:15-19`).
+This is the model's native shape. `having_wing_count` is a `property_constructor`, and the subject is the actual plane when the property is checked ([Validation Of Properties](../../public/4%20-%20Validation.md#validation-of-properties)).
 
 Advantages:
 
@@ -53,11 +53,11 @@ This looks like an association record, but it is still a unary property whose va
 
 **1. The inner role loses its subject.**
 
-Under `Knowledge.md:15-19`, a construction `wing_count : 4` is a property only relative to a subject: the constraint is called with the external subject. Under `Knowledge.md:23-27`, however, a construction is valid only if its constraint is also satisfied when the construction is its own subject.
+Under [property validation](../../public/4%20-%20Validation.md#validation-of-properties), a construction `wing_count : 4` is a property only relative to a subject: the constraint is called with the external subject. Under [object validation](../../public/4%20-%20Validation.md#validation-of-objects), however, a construction is valid only if its constraint is also satisfied when the construction is its own subject.
 
 So for B to work, `wing_count` would have to be subject-agnostic, or validity would have to be redefined, or `having` would have to reach into the set and re-run each role constructor with `this_plane` as subject. In A, the subject is naturally in scope the whole time. This is the strongest technical objection to B.
 
-There is a related latent inconsistency in the current docs: under the literal validity rule, a property like `child_of : Anna` would need `(child_of : Anna) is person` to be true in `K`, which the chapter 2 example does not provide. This should be settled independently, but B makes it much more visible.
+There is a related latent inconsistency in the current docs: under the literal validity rule, a property like `child_of : Anna` would need `(child_of : Anna) is person` to be true in `K`, which the chapter 4 example does not provide. This should be settled independently, but B makes it much more visible.
 
 **2. B is ambiguous between two designs.**
 

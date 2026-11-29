@@ -1,4 +1,4 @@
-# Chapter 6 - Design Decisions
+# Chapter 7 - Design Decisions
 
 ## Statements About Composites
 

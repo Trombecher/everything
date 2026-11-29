@@ -30,13 +30,13 @@ A composite is constructed from a mathematical set of objects, its _properties_.
 
 It is written as a comma-separated collection enclosed in mathematical angle brackets `⟨` (U+27E8) and `⟩` (U+27E9), for example `⟨%a%, %b%, %c%⟩`. The empty composite is written `⟨⟩`. Composites are unordered: `⟨%a%, %b%⟩` and `⟨%b%, %a%⟩` denote the same object. Composites may only contain an object at most once, duplicates are removed: `⟨%a%, %a%⟩ == ⟨%a%⟩`.
 
-Composites are not (mathematical) sets but behave similarly to mathematical sets. The common model for sets is described in [Chapter 4](./4%20-%20Common%20Models.md#sets).
+Composites are not (mathematical) sets but behave similarly to mathematical sets. The common model for sets is described in [Chapter 5](./5%20-%20Common%20Models.md#sets).
 
 ### Constructions
 
 A _construction_ is a combination of two objects, written `%a% ·· %b%`, where `··` consists of two middle dots (U+00B7 U+00B7), with a space on each side. Constructions construct properties from a "property constructor" object (here `%a%`) and a "value" object (here `%b%`).
 
-The purpose of constructions is to give objects "roles" when used in larger structures. The object model itself cannot impose constraints on what objects can be used as property constructors; knowledge validation lets a knowledge attach constraints to the constructors it uses, but it does not limit which constructors can be introduced. See [Limits of Validation](./2%20-%20Knowledge.md#limits-of-validation).
+The purpose of constructions is to give objects "roles" when used in larger structures. The object model itself cannot impose constraints on what objects can be used as property constructors; knowledge validation lets a knowledge attach constraints to the constructors it uses, but it does not limit which constructors can be introduced. See [Limits of Validation](./4%20-%20Validation.md#limits-of-validation).
 
 Constructions associate to the right: `%a% ·· %b% ·· %c% == %a% ·· (%b% ·· %c%)`.
 
@@ -56,7 +56,7 @@ Typically, closed models regard things which act as new primitives themselves. F
 
 A model is _open_ iff it is not closed.
 
-Typically, open models regard things whose properties are more important than their identity. For example, collections, like sets or lists, are modeled openly since the items carry most of the semantic meaning. The set model used by Everything is open: `⟨contains ·· 1, contains ·· 2, red⟩` represents the set which has items 1 and 2 although the composite has an additional, unrelated property `red` which is ignored by the set model. `⟨contains ·· 1, contains ·· 2⟩` would be the canonical representation of this set. More about set models in [chapter 4](./4%20-%20Common%20Models.md).
+Typically, open models regard things whose properties are more important than their identity. For example, collections, like sets or lists, are modeled openly since the items carry most of the semantic meaning. The set model used by Everything is open: `⟨contains ·· 1, contains ·· 2, red⟩` represents the set which has items 1 and 2 although the composite has an additional, unrelated property `red` which is ignored by the set model. `⟨contains ·· 1, contains ·· 2⟩` would be the canonical representation of this set. More about set models in [chapter 5](./5%20-%20Common%20Models.md).
 
 ## Equality
 

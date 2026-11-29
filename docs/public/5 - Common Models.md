@@ -1,4 +1,4 @@
-# Chapter 4 - Common Models
+# Chapter 5 - Common Models
 
 Everything gives you the freedom to model anything. However, some models are stored optimally in memory, which may be desirable. This chapter presents common models that are used throughout Everything or that are useful as a starting point.
 
@@ -15,7 +15,7 @@ Because the model is open, a set may have properties that are not of the form `c
 
 `{...}` is syntactic sugar for the canonical composite whose members are the corresponding `contains` constructions: `{%a%, %b%, %c%}` stands for `⟨contains ·· %a%, contains ·· %b%, contains ·· %c%⟩`, and `{}` stands for the empty composite. Braces therefore always denote a composite of `contains` members, never a composite with arbitrary members. Composites in this canonical form inherit their structure from composites: they are unordered and contain each item at most once, `{a, b} == {b, a}` and `{a, a} == {a}`.
 
-The constraint of `contains` accepts every value for every subject. The `contains` properties of a set therefore place no demands on their items beyond their own validity, and collecting computed results into the canonical form `{...}` never runs the constraints of the collected objects. The other properties of an open set are ordinary properties and are validated like any other property of the atom or composite (see [Chapter 2](./2%20-%20Knowledge.md)).
+The constraint of `contains` accepts every value for every subject. The `contains` properties of a set therefore place no demands on their items beyond their own validity, and collecting computed results into the canonical form `{...}` never runs the constraints of the collected objects. The other properties of an open set are ordinary properties and are validated like any other property of the atom or composite (see [Chapter 4](./4%20-%20Validation.md)).
 
 Sets in the canonical form `{...}` are stored optimally in memory.
 

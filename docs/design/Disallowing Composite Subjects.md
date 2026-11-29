@@ -4,7 +4,7 @@
 
 The older design record called the rejected alternative _Model A_ and the accepted restriction _Model B_. This document describes the accepted model directly and keeps those labels only when referring to the earlier discussion.
 
-Text is written `"..."` in the examples for readability; in the object model it is an ordinary value (see [Chapter 4](../public/4%20-%20Common%20Models.md#text)).
+Text is written `"..."` in the examples for readability; in the object model it is an ordinary value (see [Chapter 5](../public/5%20-%20Common%20Models.md#text)).
 
 ## The Rule In The Current Model
 
@@ -38,11 +38,11 @@ The second option breaks the promise. Consider the empty composite and the compo
 
 If `⟨⟩ is contains ·· ⟨⟩` were a statement, then `⟨⟩` would acquire the property `contains ·· ⟨⟩`. Its property set would then equal the members of `⟨contains ·· ⟨⟩⟩`. Two structurally different objects would be indistinguishable by their properties, while the empty set `{}` would contain an item in that knowledge without any object having changed. Note the direction of the problem: the composite would not gain a member, because its structure stays the same. It would gain a property outside its structure, so its structure would no longer determine what it is.
 
-This also breaks the meaning of a composite across knowledges. A composite must mean the same thing in every knowledge base; merging two knowledges may add facts about atoms, but it must not change what a structural value is. If composite subjects were allowed, the union of two knowledges could give a composite properties that it lacks in each of them separately. [Chapter 5](../public/5%20-%20Across%20Knowledges.md) describes merging as combining statements about independently modelled entities; it would instead also be redefining values.
+This also breaks the meaning of a composite across knowledges. A composite must mean the same thing in every knowledge base; merging two knowledges may add facts about atoms, but it must not change what a structural value is. If composite subjects were allowed, the union of two knowledges could give a composite properties that it lacks in each of them separately. [Chapter 6](../public/6%20-%20Across%20Knowledges.md) describes merging as combining statements about independently modelled entities; it would instead also be redefining values.
 
 ### 2. It Makes Canonical Representations Knowledge-Dependent
 
-The common models rely on exact property sets. A nonzero integer has exactly one property, whose constructor is `successor_of` or `predecessor_of`. A non-integer rational number has exactly two properties, one with constructor `numerator` and one with constructor `denominator`, and every rational number has exactly one structural representation. A non-empty list has exactly one `list_item` property and exactly one `list_tail` property. For integers and rational numbers these definitions are _closed_: the structure is the data type itself, so an extra property would change the represented value (see [Chapter 4](../public/4%20-%20Common%20Models.md) and [Open versus closed definitions](./Q%20and%20A/Open%20versus%20closed%20definitions.md)).
+The common models rely on exact property sets. A nonzero integer has exactly one property, whose constructor is `successor_of` or `predecessor_of`. A non-integer rational number has exactly two properties, one with constructor `numerator` and one with constructor `denominator`, and every rational number has exactly one structural representation. A non-empty list has exactly one `list_item` property and exactly one `list_tail` property. For integers and rational numbers these definitions are _closed_: the structure is the data type itself, so an extra property would change the represented value (see [Chapter 5](../public/5%20-%20Common%20Models.md) and [Open versus closed definitions](./Q%20and%20A/Open%20versus%20closed%20definitions.md)).
 
 The current model makes the canonical form explicit in the structure:
 
