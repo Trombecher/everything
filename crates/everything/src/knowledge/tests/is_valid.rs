@@ -13,6 +13,35 @@ fn empty_knowledge_is_valid() {
 }
 
 #[test]
+fn non_empty_knowledge_requires_property_constructor_to_be_a_property_constructor() {
+    let mut knowledge = Knowledge::empty();
+    knowledge.add_statement(Statement {
+        atom: Atom(1000),
+        object: Atom(1001).into(),
+    });
+
+    assert_eq!(
+        knowledge.is_valid(),
+        Err(InvalidKnowledgeError::BaseAtomNotPropertyConstructor {
+            atom: Atom::PROPERTY_CONSTRUCTOR,
+        })
+    );
+}
+
+#[test]
+fn non_empty_knowledge_requires_non_constructed_property_to_be_a_property_constructor() {
+    let mut knowledge = BASE.clone();
+    knowledge.map.remove(&Atom::NON_CONSTRUCTED_PROPERTY);
+
+    assert_eq!(
+        knowledge.is_valid(),
+        Err(InvalidKnowledgeError::BaseAtomNotPropertyConstructor {
+            atom: Atom::NON_CONSTRUCTED_PROPERTY,
+        })
+    );
+}
+
+#[test]
 fn knowledge_with_nested_constructed_properties_is_valid() {
     let mut knowledge = base_knowledge();
 

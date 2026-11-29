@@ -3,7 +3,12 @@ use crate::model::{Atom, AtomOrComposite, Composite, Construction, Object};
 /// The reason why a [`Knowledge`](super::Knowledge) is invalid.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum InvalidKnowledgeError {
-    /// A base atom occurs, but the constraint declared for it is not the one
+    /// A base atom is not a property constructor in this knowledge, but it is
+    /// required to be one.
+    #[error("base atom `{atom:?}` is not a property constructor")]
+    BaseAtomNotPropertyConstructor { atom: Atom },
+
+    /// A base atom is a property constructor, but its constraint is not the one
     /// from the [base knowledge](crate::base::BASE).
     #[error("base atom `{atom:?}` does not have its constraint from the base knowledge")]
     BaseConstraintNotPinned { atom: Atom },

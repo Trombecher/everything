@@ -237,29 +237,41 @@ impl Knowledge {
     /// Checks that the constraints of the base atoms that occur in this
     /// knowledge are the ones from the base knowledge.
     ///
-    /// A base atom that does not occur may omit its constraint: the empty
-    /// knowledge is valid, and a non-empty knowledge cannot use these atoms
-    /// without declaring their constraints.
+    /// The empty knowledge may omit all base constraints. Every non-empty
+    /// knowledge must declare `property_constructor` and
+    /// `non_constructed_property` as property constructors with the constraints
+    /// from the base knowledge.
+    ///
+    /// Formally, `non_constructed_property` is only required when the knowledge
+    /// uses a non-constructed property. Checking it for every non-empty
+    /// knowledge is slightly stricter, but keeps the base requirement uniform.
     ///
     /// # Errors
     ///
-    /// Returns [`InvalidKnowledgeError::BaseConstraintNotPinned`] if an
-    /// occurring base atom has a different constraint.
+    /// Returns [`InvalidKnowledgeError::BaseAtomNotPropertyConstructor`] if a
+    /// required base atom is not a property constructor, and
+    /// [`InvalidKnowledgeError::BaseConstraintNotPinned`] if it has a different
+    /// constraint.
     fn base_constraints_are_pinned(&self) -> Result<(), InvalidKnowledgeError> {
         let base = &*crate::base::BASE;
 
-        for atom in [Atom::PROPERTY_CONSTRUCTOR, Atom::NON_CONSTRUCTED_PROPERTY] {
-            if !self.map.contains_key(&atom) {
-                continue;
-            }
-
+        let check_base_atom = |atom: Atom| -> Result<(), InvalidKnowledgeError> {
             let object = Object::from(atom);
 
-            if self.property_constructor_constraint(&object)
-                != base.property_constructor_constraint(&object)
-            {
+            let Some(constraint) = self.property_constructor_constraint(&object) else {
+                return Err(InvalidKnowledgeError::BaseAtomNotPropertyConstructor { atom });
+            };
+
+            if base.property_constructor_constraint(&object).as_ref() != Some(&constraint) {
                 return Err(InvalidKnowledgeError::BaseConstraintNotPinned { atom });
             }
+
+            Ok(())
+        };
+
+        if !self.map.is_empty() {
+            check_base_atom(Atom::PROPERTY_CONSTRUCTOR)?;
+            check_base_atom(Atom::NON_CONSTRUCTED_PROPERTY)?;
         }
 
         Ok(())
