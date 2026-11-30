@@ -70,6 +70,21 @@ const fn str_eq(left: &str, right: &str) -> bool {
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Atom(pub u128);
 
+/// A built-in atom together with its name and documentation.
+///
+/// The entries are declared by `declare_known_atoms!` and are available through
+/// [`Atom::KNOWN_ATOMS`]. This is primarily useful for generating code from the
+/// built-in atoms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KnownAtom {
+    /// The atom.
+    pub atom: Atom,
+    /// The snake case name of the atom.
+    pub name: &'static str,
+    /// The documentation of the atom. Empty, if it does not have any.
+    pub doc: &'static str,
+}
+
 macro_rules! declare_known_atoms {
     ($($(#[doc = $doc:literal])* $NAME:ident = $name:literal = $value:literal;)*) => {
         $(
@@ -86,6 +101,17 @@ macro_rules! declare_known_atoms {
                 _ => None,
             }
         }
+
+        /// All built-in atoms in declaration order.
+        pub const KNOWN_ATOMS: &[KnownAtom] = &[
+            $(
+                KnownAtom {
+                    atom: Self($value),
+                    name: $name,
+                    doc: concat!($($doc, "\n"),*),
+                },
+            )*
+        ];
 
         const _CHECK: () = const {
             let values: &[u128] = &[$($value,)*];
@@ -117,7 +143,7 @@ impl Atom {
         /// The atom that is a property constructor for the previous integer.
         PREDECESSOR_OF = "predecessor_of" = 2150448436013648618415526635010123333;
 
-        /// The slot for the item value in an list.
+        /// The slot for the item value in a list.
         LIST_ITEM = "list_item" = 2148623561006058368074852138222840554;
 
         /// Denotes the rest of the list.
@@ -232,7 +258,7 @@ impl Atom {
         NODE_CALL_WITH = "node_call_with" = 2150967257692538503396115970645049110;
 
         /// May be the result of a computation that received ill-formed
-        /// objects as input. It is desireable to proove that expressions
+        /// objects as input. It is desirable to prove that expressions
         /// do not evaluate to this atom for every input.
         UNDEFINED = "undefined" = 2150546603789477801977750950892561896;
 
