@@ -60,6 +60,43 @@ impl Object {
         }
     }
 
+    /// Returns `true` iff this object is an integer.
+    ///
+    /// Unlike [`Self::integer`], this does not clone the integer.
+    #[must_use]
+    pub fn is_integer(&self) -> bool {
+        matches!(
+            self,
+            Self::Atom(Atom::ZERO) | Self::Composite(Composite::Integer(_))
+        )
+    }
+
+    /// Returns `true` iff this object is a canonical character.
+    #[must_use]
+    pub fn is_character(&self) -> bool {
+        matches!(self, Self::Composite(Composite::Character(_)))
+    }
+
+    /// Returns `true` iff this object is a canonical byte.
+    #[must_use]
+    pub fn is_byte(&self) -> bool {
+        matches!(self, Self::Composite(Composite::Byte(_)))
+    }
+
+    /// Returns `true` iff this object is a canonical text object.
+    ///
+    /// The empty composite is the empty text and is therefore canonical text
+    /// as well. Non-canonical text, which is an open list of characters with
+    /// additional properties, is not detected by this fast check.
+    #[must_use]
+    pub fn is_canonical_text(&self) -> bool {
+        match self {
+            Self::Composite(Composite::Text(_)) => true,
+            Self::Composite(composite) => composite.size() == 0,
+            _ => false,
+        }
+    }
+
     #[must_use]
     pub fn truthy(&self) -> Option<bool> {
         match self {

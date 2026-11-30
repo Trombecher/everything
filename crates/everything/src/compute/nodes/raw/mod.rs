@@ -194,6 +194,10 @@ pub enum RawNode {
     IsAtom(Object),
     IsConstruction(Object),
     IsComposite(Object),
+    IsInteger(Object),
+    IsCharacter(Object),
+    IsText(Object),
+    IsByte(Object),
     IsNode(Object),
     SetEvery {
         set: Object,
@@ -563,6 +567,28 @@ impl RawNode {
         );
 
         xor_with!(
+            NodeKind::IsInteger,
+            construction_value(object, knowledge, Atom::NODE_IS_INTEGER.into())
+                .map(Self::IsInteger)
+        );
+
+        xor_with!(
+            NodeKind::IsCharacter,
+            construction_value(object, knowledge, Atom::NODE_IS_CHARACTER.into())
+                .map(Self::IsCharacter)
+        );
+
+        xor_with!(
+            NodeKind::IsText,
+            construction_value(object, knowledge, Atom::NODE_IS_TEXT.into()).map(Self::IsText)
+        );
+
+        xor_with!(
+            NodeKind::IsByte,
+            construction_value(object, knowledge, Atom::NODE_IS_BYTE.into()).map(Self::IsByte)
+        );
+
+        xor_with!(
             NodeKind::IsNode,
             construction_value(object, knowledge, Atom::NODE_IS_NODE.into()).map(Self::IsNode)
         );
@@ -809,6 +835,10 @@ impl RawNode {
             Self::IsAtom(object) => unary_property(Atom::NODE_IS_ATOM, object),
             Self::IsConstruction(object) => unary_property(Atom::NODE_IS_CONSTRUCTION, object),
             Self::IsComposite(object) => unary_property(Atom::NODE_IS_COMPOSITE, object),
+            Self::IsInteger(object) => unary_property(Atom::NODE_IS_INTEGER, object),
+            Self::IsCharacter(object) => unary_property(Atom::NODE_IS_CHARACTER, object),
+            Self::IsText(object) => unary_property(Atom::NODE_IS_TEXT, object),
+            Self::IsByte(object) => unary_property(Atom::NODE_IS_BYTE, object),
             Self::IsNode(object) => unary_property(Atom::NODE_IS_NODE, object),
             Self::SetEvery { set, predicate } => binary_properties(
                 Atom::NODE_SET_EVERY_SET,

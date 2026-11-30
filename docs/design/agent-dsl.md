@@ -194,6 +194,7 @@ This table must stay one-to-one with the `Node` enum. It is the spec.
 | `values(o, c)`               | QueryConstructionValues                     |
 | `constructions(c)`           | QueryConstructions                          |
 | `is_atom(x)` / `is_set(x)` / `is_construction(x)` / `is_node(x)` | IsAtom / IsSet / IsConstruction / IsNode |
+| `is_integer(x)` / `is_character(x)` / `is_text(x)` / `is_byte(x)` | IsInteger / IsCharacter / IsText / IsByte |
 | `ctor_of(c)` / `val_of(c)`   | ConstructionConstructor / ConstructionValue |
 | `x.p`                        | `unwrap(values(x, p))`                      |
 | `true` / `false` / `undefined` | atoms                                      |

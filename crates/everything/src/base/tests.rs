@@ -159,6 +159,37 @@ fn base_knowledge_accepts_an_is_node_object() {
 }
 
 #[test]
+fn primitive_type_check_properties_require_node_values() {
+    let subject = AtomOrComposite::Atom(Atom(3007));
+
+    for atom in [
+        Atom::NODE_IS_INTEGER,
+        Atom::NODE_IS_CHARACTER,
+        Atom::NODE_IS_TEXT,
+        Atom::NODE_IS_BYTE,
+    ] {
+        let non_node: Object =
+            Construction::new(atom.into(), Object::new_integer(BigInt::ONE)).into();
+        let knowledge = with_statement(Atom(3007), non_node.clone());
+
+        assert!(
+            knowledge
+                .object_has_valid_property(&subject, &non_node)
+                .is_err()
+        );
+
+        let node: Object = Construction::new(
+            atom.into(),
+            Node::Literal(Object::new_integer(BigInt::ONE)).into_object(),
+        )
+        .into();
+        let knowledge = with_statement(Atom(3007), node.clone());
+
+        assert!(knowledge.object_has_valid_property(&subject, &node).is_ok());
+    }
+}
+
+#[test]
 fn bit_slots_accept_only_bit_values() {
     let subject = AtomOrComposite::Atom(Atom(3003));
 

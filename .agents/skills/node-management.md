@@ -28,7 +28,7 @@ Read these first:
   explanations.
 - `crates/everything/src/base/mod.rs` — the base knowledge, including the
   property-constructor declarations for node atoms.
-- `crates/everything/src/compute/evaluate/mod.rs` — the evaluator.
+- `crates/everything/src/compute/evaluate/evaluator.rs` — the evaluator.
 - `crates/everything/src/compute/evaluate/context.rs` — evaluation context and
   the `Thunk` used for call-by-need arguments.
 - `crates/everything/src/compute/capture/mod.rs` — closure capture.
@@ -75,7 +75,7 @@ For a new node kind, touch these in order. Code paths are relative to
 6. `compute/nodes/raw/constructors/mod.rs` — add a `RawNode::<kind>` helper.
 7. `compute/nodes/mod.rs` — `Node` variant, child parsing, `into_object`.
 8. `compute/capture/mod.rs` — capture arm.
-9. `compute/evaluate/mod.rs` — `Task` variant(s), scheduling, stack effect.
+9. `compute/evaluate/evaluator.rs` — `Task` variant(s), scheduling, stack effect.
 10. `compute/lazy/mod.rs` — only if the node returns a deferred set.
 11. `compute/operations.rs` — pure helpers, if the node needs one.
 12. Tests: `compute/nodes/tests.rs`, `compute/nodes/raw/constructors/tests.rs`,
@@ -241,7 +241,7 @@ parameter reference.
 If a child is not captured, closures that escape a call keep stale
 references. Test this when the node can contain functions.
 
-## Step 8 — Evaluation (`crates/everything/src/compute/evaluate/mod.rs`)
+## Step 8 — Evaluation (`crates/everything/src/compute/evaluate/evaluator.rs`)
 
 The evaluator is an explicit stack machine. Two places matter:
 

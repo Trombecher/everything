@@ -466,6 +466,35 @@ An object is an _is-construction node_ iff it has the property `node_is_construc
 
 An object is an _is-composite node_ iff it has the property `node_is_composite ·· %inner%`. It evaluates `%inner%`. The result is `true` iff the result is a composite. Atoms and constructions yield `false`.
 
+## Is Integer
+
+An object is an _is-integer node_ iff it has the property `node_is_integer ·· %inner%`. It evaluates `%inner%`. The result is `true` iff the result is an integer as defined in [Chapter 5](./5%20-%20Common%20Models.md#integers), and `false` otherwise.
+
+Integers are closed: a composite with a `successor_of` or `predecessor_of` property and additional properties is not an integer. The check therefore only accepts the atom `zero` and the canonical integer composites.
+
+## Is Character
+
+An object is an _is-character node_ iff it has the property `node_is_character ·· %inner%`. It evaluates `%inner%`. The result is `true` iff the result is a character as defined in [Chapter 5](./5%20-%20Common%20Models.md#characters), and `false` otherwise.
+
+Characters are closed: a composite with a `code_point` property and additional properties is not a character. The check therefore only accepts canonical character composites.
+
+## Is Text
+
+An object is an _is-text node_ iff it has the property `node_is_text ·· %inner%`. It evaluates `%inner%`. The result is `true` iff the result is text, and `false` otherwise.
+
+Text is a list of characters. Because the list model is open, a text object may have additional properties beyond the required `list_item` and `list_tail` properties. The check therefore is not limited to the canonical text representation:
+
+- the empty composite and canonical text composites are recognized directly;
+- any other atom or composite is text iff it has exactly one `list_item` property whose value is a character, exactly one `list_tail` property, and the value of `list_tail` is itself text.
+
+A deferred set is text iff it is empty, because its materialized form is then the empty composite. A function value is checked through its object form.
+
+## Is Byte
+
+An object is an _is-byte node_ iff it has the property `node_is_byte ·· %inner%`. It evaluates `%inner%`. The result is `true` iff the result is a byte as defined in [Chapter 5](./5%20-%20Common%20Models.md#byte), and `false` otherwise.
+
+Bytes are closed: the check only accepts canonical byte composites with exactly one property for each of the eight bit slots and no additional properties.
+
 ## Is Node
 
 An object is an _is-node node_ iff it has the property `node_is_node ·· %inner%`. It evaluates `%inner%`. The result is `true` iff the result is a valid node in the current knowledge, as defined in [Node Objects and Recognition](#node-objects-and-recognition). Atoms and composites can be nodes. A construction, `undefined`, or any object that does not match exactly one node kind yields `false`. The check is recursive: a node shape whose child position is not itself a valid node is not a node.
@@ -699,6 +728,10 @@ The implementation uses a concrete iteration order internally; a well-formed pro
 | Is atom                      | `node_is_atom`                                                                     | implemented                          |
 | Is construction              | `node_is_construction`                                                             | implemented                          |
 | Is composite                 | `node_is_composite`                                                                | implemented                          |
+| Is integer                   | `node_is_integer`                                                                  | implemented                          |
+| Is character                 | `node_is_character`                                                                | implemented                          |
+| Is text                      | `node_is_text`                                                                     | implemented                          |
+| Is byte                      | `node_is_byte`                                                                     | implemented                          |
 | Is node                      | `node_is_node`                                                                     | implemented                          |
 | Construction constructor     | `node_constructor_of_construction`                                                 | implemented                          |
 | Construction value           | `node_value_of_construction`                                                       | implemented                          |

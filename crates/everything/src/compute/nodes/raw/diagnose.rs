@@ -143,6 +143,10 @@ const KINDS: &[KindSpec] = &[
     ),
     kind!(NodeKind::IsConstruction, [NodeProperty::IsConstruction]),
     kind!(NodeKind::IsComposite, [NodeProperty::IsComposite]),
+    kind!(NodeKind::IsInteger, [NodeProperty::IsInteger]),
+    kind!(NodeKind::IsCharacter, [NodeProperty::IsCharacter]),
+    kind!(NodeKind::IsText, [NodeProperty::IsText]),
+    kind!(NodeKind::IsByte, [NodeProperty::IsByte]),
     kind!(NodeKind::IsNode, [NodeProperty::IsNode]),
     kind!(
         NodeKind::SetFold,

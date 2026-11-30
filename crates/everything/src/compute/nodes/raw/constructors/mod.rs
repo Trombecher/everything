@@ -273,6 +273,30 @@ impl RawNode {
         Self::IsComposite(child(object))
     }
 
+    /// Creates an is-integer node.
+    #[must_use]
+    pub fn is_integer(object: impl Into<Self>) -> Self {
+        Self::IsInteger(child(object))
+    }
+
+    /// Creates an is-character node.
+    #[must_use]
+    pub fn is_character(object: impl Into<Self>) -> Self {
+        Self::IsCharacter(child(object))
+    }
+
+    /// Creates an is-text node.
+    #[must_use]
+    pub fn is_text(object: impl Into<Self>) -> Self {
+        Self::IsText(child(object))
+    }
+
+    /// Creates an is-byte node.
+    #[must_use]
+    pub fn is_byte(object: impl Into<Self>) -> Self {
+        Self::IsByte(child(object))
+    }
+
     /// Creates an is-node node.
     #[must_use]
     pub fn is_node(object: impl Into<Self>) -> Self {

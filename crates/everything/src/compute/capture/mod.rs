@@ -348,6 +348,18 @@ fn capture_with_mode(
         Node::IsComposite(inner) => Node::IsComposite(
             recurse!(inner, additional_depth, evaluation_context, knowledge).into(),
         ),
+        Node::IsInteger(inner) => {
+            Node::IsInteger(recurse!(inner, additional_depth, evaluation_context, knowledge).into())
+        }
+        Node::IsCharacter(inner) => Node::IsCharacter(
+            recurse!(inner, additional_depth, evaluation_context, knowledge).into(),
+        ),
+        Node::IsText(inner) => {
+            Node::IsText(recurse!(inner, additional_depth, evaluation_context, knowledge).into())
+        }
+        Node::IsByte(inner) => {
+            Node::IsByte(recurse!(inner, additional_depth, evaluation_context, knowledge).into())
+        }
         Node::IsNode(inner) => {
             Node::IsNode(recurse!(inner, additional_depth, evaluation_context, knowledge).into())
         }

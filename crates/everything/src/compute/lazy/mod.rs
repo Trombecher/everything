@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use crate::{
     compute::{self, MaybeUndefined, Node},
+    iter::IteratorExtNextAndLast,
     knowledge::{
         AtomValuePair, Knowledge, ObjectItems, ObjectProperties, Properties, PropertiesIter,
         QueryAtomsWithConstructor, QueryAtomsWithProperty, QueryConstructions,
@@ -96,6 +97,34 @@ pub enum LazySet {
     },
 }
 
+/// Returns `true` iff `object` is text.
+///
+/// Canonical text and the empty composite are the fast path. Because text is a
+/// list of characters and the list model is open, other objects are checked
+/// structurally: they must have exactly one `list_item` and one `list_tail`
+/// property, the item must be a character, and the tail must itself be text.
+fn object_is_text(object: &Object, knowledge: &Knowledge) -> bool {
+    if object.is_canonical_text() {
+        return true;
+    }
+
+    let Some(item) = knowledge
+        .query_construction_values(object, Atom::LIST_ITEM.into())
+        .and_then(|mut values| values.next_and_last())
+    else {
+        return false;
+    };
+
+    let Some(tail) = knowledge
+        .query_construction_values(object, Atom::LIST_TAIL.into())
+        .and_then(|mut values| values.next_and_last())
+    else {
+        return false;
+    };
+
+    item.is_character() && object_is_text(&tail, knowledge)
+}
+
 impl From<Object> for LazyObject {
     fn from(object: Object) -> Self {
         Self::Eager(object)
@@ -123,6 +152,39 @@ impl LazyObject {
             self,
             Self::Eager(Object::Composite(_)) | Self::Node(_) | Self::Set(_)
         )
+    }
+
+    /// Returns `true` iff `self` is an integer.
+    #[must_use]
+    pub fn is_integer(&self) -> bool {
+        matches!(self, Self::Eager(object) if object.is_integer())
+    }
+
+    /// Returns `true` iff `self` is a canonical character.
+    #[must_use]
+    pub fn is_character(&self) -> bool {
+        matches!(self, Self::Eager(object) if object.is_character())
+    }
+
+    /// Returns `true` iff `self` is a canonical byte.
+    #[must_use]
+    pub fn is_byte(&self) -> bool {
+        matches!(self, Self::Eager(object) if object.is_byte())
+    }
+
+    /// Returns `true` iff `self` is text.
+    ///
+    /// Text is an open list of characters, so additional properties do not
+    /// disqualify an object. Canonical text and the empty composite are
+    /// recognized without walking the list. A deferred set is text iff it is
+    /// empty, because its materialized form is then the empty composite.
+    #[must_use]
+    pub fn is_text(&self, knowledge: &Knowledge) -> bool {
+        match self {
+            Self::Eager(object) => object_is_text(object, knowledge),
+            Self::Node(node) => object_is_text(&node.clone().into_object(), knowledge),
+            Self::Set(set) => !set.has_at_least_one_item(knowledge),
+        }
     }
 
     /// Returns `true` iff `self` is a set in the open set model.

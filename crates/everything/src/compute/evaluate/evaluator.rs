@@ -134,6 +134,10 @@ enum Task {
     IsAtom,
     IsConstruction,
     IsComposite,
+    IsInteger,
+    IsCharacter,
+    IsText,
+    IsByte,
     IsNode,
 }
 
@@ -167,6 +171,22 @@ fn resolve_evaluate_node(
         }
         Node::IsConstruction(inner) => {
             tasks.push(Task::IsConstruction);
+            tasks.push(Task::Evaluate(Arc::clone(inner)));
+        }
+        Node::IsInteger(inner) => {
+            tasks.push(Task::IsInteger);
+            tasks.push(Task::Evaluate(Arc::clone(inner)));
+        }
+        Node::IsCharacter(inner) => {
+            tasks.push(Task::IsCharacter);
+            tasks.push(Task::Evaluate(Arc::clone(inner)));
+        }
+        Node::IsText(inner) => {
+            tasks.push(Task::IsText);
+            tasks.push(Task::Evaluate(Arc::clone(inner)));
+        }
+        Node::IsByte(inner) => {
+            tasks.push(Task::IsByte);
             tasks.push(Task::Evaluate(Arc::clone(inner)));
         }
         Node::IsNode(inner) => {
@@ -781,6 +801,26 @@ impl Evaluator {
                 let object = evaluated.pop().unwrap();
 
                 evaluated.push(LazyObject::Eager(object.is_composite().into()));
+            }
+            Task::IsInteger => {
+                let object = evaluated.pop().unwrap();
+
+                evaluated.push(LazyObject::Eager(object.is_integer().into()));
+            }
+            Task::IsCharacter => {
+                let object = evaluated.pop().unwrap();
+
+                evaluated.push(LazyObject::Eager(object.is_character().into()));
+            }
+            Task::IsText => {
+                let object = evaluated.pop().unwrap();
+
+                evaluated.push(LazyObject::Eager(object.is_text(knowledge).into()));
+            }
+            Task::IsByte => {
+                let object = evaluated.pop().unwrap();
+
+                evaluated.push(LazyObject::Eager(object.is_byte().into()));
             }
             Task::IsNode => {
                 let object = evaluated.pop().unwrap();
