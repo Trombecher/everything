@@ -99,29 +99,17 @@ fn depth_value() -> RawNode {
     )
 }
 
-/// Returns the value expression `%v%` is a Unicode scalar value.
-fn code_point_value() -> RawNode {
-    let is_surrogate = RawNode::and(
-        RawNode::not(RawNode::less(
-            RawNode::parameter(0),
-            RawNode::literal(BigInt::from(0xD800)),
-        )),
-        RawNode::not(RawNode::less(
-            RawNode::literal(BigInt::from(0xDFFF)),
-            RawNode::parameter(0),
-        )),
-    );
-
-    RawNode::and(
-        non_negative_integer_value(),
-        RawNode::and(
-            RawNode::not(RawNode::less(
-                RawNode::literal(BigInt::from(0x0010_FFFF)),
-                RawNode::parameter(0),
-            )),
-            RawNode::not(is_surrogate),
-        ),
-    )
+/// Returns the constraint for `code_point` properties.
+///
+/// Characters are closed: the subject must be a canonical character composite.
+/// `is_character` already guarantees a valid Unicode scalar code point, and
+/// validation checks that the property belongs to the subject before applying
+/// the constraint.
+fn code_point_constraint() -> Object {
+    RawNode::function(RawNode::function(RawNode::is_character(
+        RawNode::parameter(1),
+    )))
+    .into_object()
 }
 
 /// Declares `atom` to be a property constructor with the given `constraint`.
@@ -239,12 +227,10 @@ pub static BASE: LazyLock<Knowledge> = LazyLock::new(|| {
         );
     }
 
-    // A character's code point is a Unicode scalar value.
-    declare_property_constructor(
-        &mut base,
-        Atom::CODE_POINT,
-        property_constraint_with_value(Atom::CODE_POINT, code_point_value()),
-    );
+    // A character is a canonical character composite with a Unicode scalar
+    // value as its code point. Characters are closed: no other subject may
+    // carry a `code_point` property.
+    declare_property_constructor(&mut base, Atom::CODE_POINT, code_point_constraint());
 
     // Fractions are normalized: the numerator is non-zero and the denominator
     // is greater than one.

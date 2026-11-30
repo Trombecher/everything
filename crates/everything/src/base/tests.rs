@@ -4,7 +4,7 @@ use crate::{
     base::BASE,
     compute::Node,
     knowledge::{Knowledge, Statement},
-    model::{Atom, AtomOrComposite, Composite, Construction, Object},
+    model::{Atom, AtomOrComposite, CharacterComposite, Composite, Construction, Object},
 };
 
 fn with_statement(atom: Atom, property: Object) -> Knowledge {
@@ -78,16 +78,25 @@ fn integer_constructors_restrict_their_values() {
     }
 }
 
+fn code_point_property_is_valid(character: char, value: Object) -> bool {
+    let subject = AtomOrComposite::Composite(Composite::Character(CharacterComposite {
+        representing: character,
+    }));
+    let property: Object = Construction::new(Atom::CODE_POINT.into(), value).into();
+
+    BASE.object_has_valid_property(&subject, &property).is_ok()
+}
+
 #[test]
 fn code_points_must_be_unicode_scalar_values() {
-    for value in [
-        integer(0),
-        integer(65),
-        integer(0xD7FF),
-        integer(0xE000),
-        integer(0x0010_FFFF),
+    for (value, character) in [
+        (0, '\0'),
+        (65, 'A'),
+        (0xD7FF, char::from_u32(0xD7FF).unwrap()),
+        (0xE000, char::from_u32(0xE000).unwrap()),
+        (0x0010_FFFF, char::from_u32(0x0010_FFFF).unwrap()),
     ] {
-        assert!(property_value_is_valid(Atom::CODE_POINT, value));
+        assert!(code_point_property_is_valid(character, integer(value)));
     }
 
     for value in [
@@ -98,8 +107,30 @@ fn code_points_must_be_unicode_scalar_values() {
         Composite::empty().into(),
         Composite::from("A").into(),
     ] {
-        assert!(!property_value_is_valid(Atom::CODE_POINT, value));
+        assert!(!code_point_property_is_valid('A', value));
     }
+}
+
+#[test]
+fn code_point_subjects_must_be_characters() {
+    let property: Object = Construction::new(Atom::CODE_POINT.into(), integer(65)).into();
+
+    let atom = AtomOrComposite::Atom(Atom(3100));
+    let knowledge = with_statement(Atom(3100), property.clone());
+
+    assert!(
+        knowledge
+            .object_has_valid_property(&atom, &property)
+            .is_err()
+    );
+
+    let composite: Object = Composite::from([
+        Construction::new(Atom::CODE_POINT.into(), integer(65)).into(),
+        Construction::new(Atom::CONTAINS.into(), Atom::ZERO.into()).into(),
+    ])
+    .into();
+
+    assert!(BASE.object_is_valid(&composite).is_err());
 }
 
 #[test]
@@ -176,7 +207,7 @@ fn base_constraints_are_nodes() {
             Atom::PREDECESSOR_OF,
             super::non_positive_integer_value(),
         ),
-        super::property_constraint_with_value(Atom::CODE_POINT, super::code_point_value()),
+        super::code_point_constraint(),
         super::property_constraint_with_value(Atom::NUMERATOR, super::non_zero_integer_value()),
         super::property_constraint_with_value(Atom::DENOMINATOR, super::denominator_value()),
         super::property_constraint_with_value(Atom::NODE_PARAMETER, super::depth_value()),
