@@ -6,7 +6,7 @@ edition = "2024"
 [dependencies]
 memmap2 = "0.9.12"
 thiserror = "2.0.21"
-zerocopy = { version = "0.8.63", features = ["derive"] }
+zerocopy = { version = "0.8.66", features = ["derive"] }
 everything = { path = "../everything" }
 num_enum = "0.7.6"
 scursor = "0.5.1"
