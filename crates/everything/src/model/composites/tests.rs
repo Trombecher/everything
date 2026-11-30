@@ -32,6 +32,15 @@ fn empty_composite_is_canonical() {
 }
 
 #[test]
+fn from_str_creates_text_composites() {
+    assert_eq!(
+        Composite::from("hello"),
+        Composite::Text(TextComposite::new("hello".into()).unwrap())
+    );
+    assert_eq!(Composite::from(""), Composite::empty());
+}
+
+#[test]
 fn duplicate_properties_are_removed() {
     let atom = Object::Atom(Atom(0xDEAD_BEEF));
 

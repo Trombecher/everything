@@ -15,7 +15,7 @@ fn character_object(character: char) -> Object {
 }
 
 fn text_object(text: &str) -> Object {
-    Object::Composite(Composite::Text(TextComposite::new(text.into()).unwrap()))
+    Composite::from(text).into()
 }
 
 /// Returns the two properties of the text composite representing `text`.

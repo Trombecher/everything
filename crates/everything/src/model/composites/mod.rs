@@ -265,6 +265,16 @@ impl<const N: usize> From<[Object; N]> for Composite {
     }
 }
 
+impl From<&str> for Composite {
+    /// Creates the text composite for `text`.
+    ///
+    /// The empty string is the empty composite, because empty text is the
+    /// empty list.
+    fn from(text: &str) -> Self {
+        TextComposite::new(text.into()).map_or_else(Self::empty, Self::Text)
+    }
+}
+
 impl<'a> From<&'a mut [Object]> for Composite {
     fn from(objects: &'a mut [Object]) -> Self {
         objects.sort_unstable();
