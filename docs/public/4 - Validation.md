@@ -44,10 +44,13 @@ Whether a constraint program evaluates to `true` is itself only specified when t
 The motivation behind valid objects is to check the recursive structure of property constructions and to ensure that composites bear their members as valid properties. Formally, an object `%o%` is _valid_ in knowledge `%K%` iff one of the following holds:
 
 - `%o%` is an atom;
-- `%o%` is a construction `%c% ·· %v%`, `%c%` and `%v%` are valid objects, and `%c%` is a property constructor in `%K%`; or
+- `%o%` is a construction `%c% ·· %v%`, `%c%` and `%v%` are valid objects, and `%c%` is a property constructor in `%K%`;
+- `%o%` is a canonical primitive composite (an integer, character, byte, or text), which is valid by construction; or
 - `%o%` is a composite and every property `%p%` of `%o%` is a valid property of `%o%` in `%K%`.
 
 The composite case makes validity deep: since a valid property must also be a valid object, every member is recursively checked as an object, and every construction that is a member of a valid composite also has its constraint applied with that composite as the subject. Nested composites are checked the same way with themselves as the subject. A construction that is only used as a value is checked structurally: its constructor must be a property constructor and its value must be valid. Its constraint runs where a subject exists, namely in statements and in the composites that contain it as a member.
+
+Canonical primitive composites are not expanded: integers are unary successor chains and text is a linked list of characters, so re-checking their internal representation would be expensive and redundant. Validation takes their validity as given instead.
 
 For example, suppose `age` is a property constructor whose constraint rejects `-1`, and `other` is another property constructor. The construction `age ·· -1` is still a valid object, but `⟨age ·· -1⟩` is not: the construction is a member of the composite, so the `age` constraint rejects that property use. In contrast, `other ·· (age ·· -1)` is a valid object as long as `other` and the nested construction are structurally valid. If that outer construction is used as a property, only `other`'s constraint is applied automatically to the outer use; the `age` constraint does not run merely because `age ·· -1` is nested in the value.
 

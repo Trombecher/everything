@@ -12,7 +12,7 @@ use imbl::OrdMap;
 
 use crate::{
     compute::{MaybeUndefined, Node, evaluate},
-    model::{Atom, AtomOrComposite, CompositeApi, CompositeItems, Construction, Object},
+    model::{Atom, AtomOrComposite, Composite, CompositeApi, CompositeItems, Construction, Object},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -351,6 +351,21 @@ impl Knowledge {
                 Ok(())
             }
             Object::Composite(composite) => {
+                // Canonical primitive composites are valid by construction.
+                // Expanding them would be very expensive: integers are unary
+                // successor chains and text is a linked list of characters, so
+                // validating an integer-valued text name walks the structure
+                // recursively and evaluates a constraint at every step.
+                if matches!(
+                    composite,
+                    Composite::Integer(_)
+                        | Composite::Character(_)
+                        | Composite::Byte(_)
+                        | Composite::Text(_)
+                ) {
+                    return Ok(());
+                }
+
                 for property in composite.clone() {
                     self.object_has_valid_property(
                         &AtomOrComposite::Composite(composite.clone()),

@@ -1,7 +1,9 @@
 use crate::{
     base::BASE,
     compute::Node,
-    model::{Atom, AtomOrComposite, Composite, Object},
+    model::{
+        Atom, AtomOrComposite, ByteComposite, CharacterComposite, Composite, Construction, Object,
+    },
 };
 
 use super::super::*;
@@ -10,6 +12,54 @@ use super::common::*;
 #[test]
 fn empty_knowledge_is_valid() {
     assert!(Knowledge::empty().is_valid().is_ok());
+}
+
+#[test]
+fn canonical_primitive_composites_are_valid_objects() {
+    // Canonical primitives are valid regardless of which constructors the
+    // knowledge declares; validation must not expand their recursive internal
+    // representation.
+    let knowledge = Knowledge::empty();
+
+    let primitives = [
+        Object::new_integer(1000.into()),
+        Composite::Character(CharacterComposite { representing: 'n' }).into(),
+        Composite::Byte(ByteComposite(0b1010_1010)).into(),
+        Composite::from("a text").into(),
+    ];
+
+    for primitive in primitives {
+        assert!(
+            knowledge.object_is_valid(&primitive).is_ok(),
+            "`{primitive:?}` is not a valid object"
+        );
+    }
+}
+
+#[test]
+fn non_primitive_composites_are_still_validated_recursively() {
+    let knowledge = Knowledge::empty();
+
+    let property: Object = Construction::new(Atom(9999).into(), Atom(1).into()).into();
+    let composite: Object = Composite::from([property.clone()]).into();
+
+    let Object::Composite(composite_value) = composite.clone() else {
+        unreachable!("the object is a composite")
+    };
+
+    assert_eq!(
+        knowledge.object_is_valid(&composite),
+        Err(InvalidObjectError::InvalidCompositeProperty {
+            composite: composite_value,
+            property: property.clone(),
+            source: Box::new(InvalidPropertyError::InvalidObject {
+                property,
+                source: Box::new(InvalidObjectError::NotAPropertyConstructor {
+                    constructor: Atom(9999).into(),
+                }),
+            }),
+        })
+    );
 }
 
 #[test]
