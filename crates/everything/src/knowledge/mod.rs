@@ -79,6 +79,12 @@ impl Knowledge {
         }
     }
 
+    /// Returns the number of statements in the knowledge.
+    #[must_use]
+    pub fn statement_count(&self) -> u64 {
+        self.map.values().map(Properties::size).sum()
+    }
+
     /// Returns the properties of the given atom in the knowledge.
     #[must_use]
     pub fn properties_of_atom(&self, atom: &Atom) -> Properties {
@@ -218,7 +224,28 @@ impl Knowledge {
     /// [`InvalidKnowledgeError::InvalidStatement`] with the offending statement
     /// and the reason why its property is invalid if a statement is not valid.
     pub fn is_valid(&self) -> Result<(), InvalidKnowledgeError> {
+        self.is_valid_with_progress(|_, _| {})
+    }
+
+    /// Checks that every statement in this knowledge is valid, reporting the
+    /// progress of the validation.
+    ///
+    /// This behaves like [`Knowledge::is_valid`], but calls `on_progress` after
+    /// every validated statement with the number of validated statements and
+    /// the total number of statements. Validation still stops at the first
+    /// invalid statement, so the progress may end below the total.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Knowledge::is_valid`].
+    pub fn is_valid_with_progress(
+        &self,
+        mut on_progress: impl FnMut(u64, u64),
+    ) -> Result<(), InvalidKnowledgeError> {
         self.base_constraints_are_pinned()?;
+
+        let total = self.statement_count();
+        let mut validated = 0;
 
         for (atom, properties) in &self.map {
             for property in properties.clone() {
@@ -228,6 +255,9 @@ impl Knowledge {
                         property,
                         source: Box::new(source),
                     })?;
+
+                validated += 1;
+                on_progress(validated, total);
             }
         }
 
