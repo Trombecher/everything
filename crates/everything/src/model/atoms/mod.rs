@@ -185,6 +185,18 @@ impl Atom {
         NON_CONSTRUCTED_PROPERTY = "non_constructed_property" = 2166698849805927385476626148502402988;
         PROPERTY_CONSTRUCTOR = "property_constructor" = 2166698849805466203865788555426578088;
 
+        /// The property constructor for an alias of an atom.
+        ///
+        /// Names are labels, not identity. An atom may have multiple names, and
+        /// renaming an atom must not change its meaning.
+        NAME = "name" = 2171231728589270870423771885645239816;
+
+        /// The property constructor for the display name of a function parameter.
+        ///
+        /// The name is attached to the function object that binds the
+        /// parameter, not to `node_parameter` references.
+        PARAMETER_NAME = "parameter_name" = 2171231728589690160699250613191029944;
+
         NODE_FUNCTION = "node_function" = 2148623901005465698003044719488417081;
 
         NODE_LITERAL = "node_literal" = 2148623946948209931514052368378168923;

@@ -55,11 +55,14 @@ Internally, parameter references and function self-references use depths (`node_
 - The surface syntax uses `λx. body` with a named parameter. Functions are unary anyway, which makes names trivially unambiguous.
 - The **converter** computes depths; the model never sees or writes an index.
 - The **printer** regenerates canonical names from position, never echoing whatever name an author used, so round-trips are stable and training pairs are consistent.
+- The optional named base declares `parameter_name` so the explorer can store display names on the function object that binds the parameter. These annotations are ignored by evaluation, and the printer still uses canonical positional names.
 - Recursion names the function at the definition site: inside `def length = λl. ... length(l.list_tail) ...`, the inner `length` desugars to `node_function_self : 0`. Recursion by name is the most pretraining-anchored form of recursion there is.
 
 ### 5. Aliases are the namespace, and they live in the knowledge
 
 Agents cannot memorize `u128` atom ids, so the DSL speaks aliases. The alias registry is part of the knowledge, not a side channel: an alias is just a statement (e.g. `david is name "david"`). Then resolution is derived from the knowledge the converter already has, renaming is a data edit, and aliases are shared by every agent and the desktop app. Printing falls back to `@<id>` for anonymous atoms, so round-trips never lose information.
+
+`name` is a multi-valued alias property constructor declared by the optional named base; an atom may have several names. Unique visible aliases and collision handling are a DSL/editor policy, not a validation rule.
 
 Two policies prevent the worst agent foot-guns:
 
@@ -275,7 +278,7 @@ These decisions are open and should be settled before implementation:
 1. **Juxtaposition = construction with `f(x)` calls, or an S-expression core?** The proposal above bets on the docs' notation with parenthesized calls. The fallback is a Lisp-style core (`(def length (fn x ...))`), which parses more simply but forks the notation across docs, app, and agents, and costs more tokens.
 2. **`is` inside expressions** (needed for constraint functions like `child_of` above): desugar to calling the property's constraint function, or to membership in `atoms_with(p)`? Both agree for atom subjects; the exact desugaring must be pinned down.
 3. **Declaration forms**: are `prop`/`ctor`/`def` the only way to declare, or do raw statements (`x is property ...`) remain first-class? Proposal: parser accepts both, printer emits only the sugar.
-4. **Alias statement shape**: which property constructor registers names (`x is name "x"`?), how uniqueness is enforced, and how collisions are disambiguated (`person#2`).
+4. **Alias uniqueness policy**: `name` is a multi-valued alias property constructor used as `x is name "x"`. How should the DSL enforce unique visible aliases and disambiguate collisions (`person#2`)?
 5. **Anonymous atoms in print**: raw `@<id>`, or short deterministic derived names (e.g. `a1234`) to save tokens?
 6. **`new` semantics within one document**: multiple `new`s with the same alias (error?), id generation strategy, and whether `new` can reference the just-created atom in the same transaction.
 7. **Printer aggressiveness**: how eagerly the printer re-sugars (e.g. does it always fold `unwrap(values(x, p))` back into `x.p`?), and what the tie-breaking rules are when multiple sugar patterns match.

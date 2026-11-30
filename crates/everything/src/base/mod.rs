@@ -9,8 +9,11 @@ use crate::{
     model::{Atom, Construction, Object},
 };
 
+mod named;
 #[cfg(test)]
 mod tests;
+
+pub use named::BASE_WITH_NAMES;
 
 /// Returns a constraint that accepts every subject and value.
 fn accepts_everything() -> Object {

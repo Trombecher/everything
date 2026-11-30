@@ -121,6 +121,14 @@ Implementation may impose additional conditions for knowledge to be valid. For n
 
 The base knowledge declares the node property constructors. Properties that take a child node require their value to be a well-formed node in the current knowledge; `node_literal` accepts arbitrary data, and the depth properties currently accept any value. The declarations of `property_constructor` and `non_constructed_property` also require their constraint value to be a node.
 
+### Named Base Profile
+
+Implementations may provide an optional base knowledge that is a superset of the required base. A common profile declares `name` as a property constructor and gives every built-in atom a name such as `zero is name "zero"`.
+
+Names are aliases, not identity. An atom may have several names, and renaming an atom must not change its meaning. The profile is a convenience for printing, editing, and agents; it is not required for validity and it is not the default base for new knowledge.
+
+The same optional profile may declare `parameter_name` for display names of function parameters. Parameter names are annotations on the function object that binds the parameter, not on `node_parameter` references, and the computation system ignores them.
+
 ## Examples
 
 ### Valid Knowledge

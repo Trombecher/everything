@@ -62,10 +62,10 @@ So the "inline function plus immediate application" option is not merely more
 aligned with the model; it **is** the model's binding construct already.
 
 There is an existing piece of UI intent to leverage: the explorer already stores
-parameter names as the `parameter_name` annotation on function nodes. Binding
-names therefore do not need a new semantic representation. They are
-annotations, exactly like the current function parameter names, and the
-evaluator already ignores them.
+parameter names as the `parameter_name` annotation on function nodes, and the
+optional named base declares that constructor. Binding names therefore do not
+need a new semantic representation. They are annotations, exactly like the
+current function parameter names, and the evaluator already ignores them.
 
 ## 2. Why a new `let` node is not "just another redundant node"
 
