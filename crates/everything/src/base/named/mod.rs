@@ -5,7 +5,7 @@ use crate::{
     model::{Atom, Composite, Construction, Object},
 };
 
-use super::{BASE, accepts_everything, declare_property_constructor};
+use super::{BASE, accepts_only_text, declare_property_constructor};
 
 #[cfg(test)]
 mod tests;
@@ -19,13 +19,11 @@ fn text(value: &str) -> Object {
 fn build() -> Knowledge {
     let mut base = BASE.clone();
 
-    // Names are text and parameter names are text in the intended model, but
-    // the computation system has no text type check yet. The constraints stay
-    // permissive like the other untyped constructors in the base.
-    let any_value = accepts_everything();
+    // Names and parameter names are text.
+    let text_only = accepts_only_text();
 
-    declare_property_constructor(&mut base.map, Atom::NAME, any_value.clone());
-    declare_property_constructor(&mut base.map, Atom::PARAMETER_NAME, any_value);
+    declare_property_constructor(&mut base.map, Atom::NAME, text_only.clone());
+    declare_property_constructor(&mut base.map, Atom::PARAMETER_NAME, text_only);
 
     for known in Atom::KNOWN_ATOMS {
         base.add_statement(Statement {

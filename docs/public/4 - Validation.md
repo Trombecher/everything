@@ -122,7 +122,7 @@ What emerges is an alternative definition of valid knowledge by
 
 Implementation may impose additional conditions for knowledge to be valid. For node objects of the computation system to be valid in the knowledge, each property constructor must be declared in the knowledge.
 
-The base knowledge declares the node property constructors. Properties that take a child node require their value to be a well-formed node in the current knowledge; `node_literal` accepts arbitrary data, and the depth properties currently accept any value. The declarations of `property_constructor` and `non_constructed_property` also require their constraint value to be a node.
+The base knowledge declares the node property constructors. Properties that take a child node require their value to be a well-formed node in the current knowledge; `node_literal` accepts arbitrary data, and the depth properties require a non-negative integer that fits into an unsigned 32-bit integer. The declarations of `property_constructor` and `non_constructed_property` also require their constraint value to be a node. The base also restricts integer, character, and fraction constructors to canonical values: successor values are non-negative integers, predecessor values are non-positive integers, code points are Unicode scalar values, numerators are non-zero integers, and denominators are integers greater than one.
 
 ### Named Base Profile
 
@@ -130,7 +130,7 @@ Implementations may provide an optional base knowledge that is a superset of the
 
 Names are aliases, not identity. An atom may have several names, and renaming an atom must not change its meaning. The profile is a convenience for printing, editing, and agents; it is not required for validity and it is not the default base for new knowledge.
 
-The same optional profile may declare `parameter_name` for display names of function parameters. Parameter names are annotations on the function object that binds the parameter, not on `node_parameter` references, and the computation system ignores them.
+The same optional profile may declare `parameter_name` for display names of function parameters. Both `name` and `parameter_name` require their value to be text. Parameter names are annotations on the function object that binds the parameter, not on `node_parameter` references, and the computation system ignores them.
 
 ## Examples
 

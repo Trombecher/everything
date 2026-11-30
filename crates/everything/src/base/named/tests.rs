@@ -1,3 +1,5 @@
+use num_bigint::BigInt;
+
 use crate::{
     base::BASE,
     compute::Node,
@@ -50,6 +52,52 @@ fn name_and_parameter_name_are_property_constructors() {
             BASE_WITH_NAMES.object_is_valid(&construction).is_ok(),
             "`{atom:?}` is not declared as a property constructor"
         );
+    }
+}
+
+#[test]
+fn names_must_be_text() {
+    let subject = AtomOrComposite::Atom(Atom(3001));
+
+    for atom in [Atom::NAME, Atom::PARAMETER_NAME] {
+        for value in [
+            text("value"),
+            Composite::empty().into(),
+            Composite::from("some text").into(),
+        ] {
+            let property: Object = Construction::new(atom.into(), value).into();
+            let mut knowledge = BASE_WITH_NAMES.clone();
+            knowledge.add_statement(Statement {
+                atom: Atom(3001),
+                object: property.clone(),
+            });
+
+            assert!(
+                knowledge
+                    .object_has_valid_property(&subject, &property)
+                    .is_ok()
+            );
+        }
+
+        for value in [
+            Object::new_integer(BigInt::from(1)),
+            Atom::TRUE.into(),
+            Composite::Character(crate::model::CharacterComposite { representing: 'A' }).into(),
+            Composite::Byte(crate::model::ByteComposite(0)).into(),
+        ] {
+            let property: Object = Construction::new(atom.into(), value).into();
+            let mut knowledge = BASE_WITH_NAMES.clone();
+            knowledge.add_statement(Statement {
+                atom: Atom(3001),
+                object: property.clone(),
+            });
+
+            assert!(
+                knowledge
+                    .object_has_valid_property(&subject, &property)
+                    .is_err()
+            );
+        }
     }
 }
 

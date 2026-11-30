@@ -28,6 +28,102 @@ fn accepts_only_nodes() -> Object {
     RawNode::function(RawNode::function(RawNode::is_node(RawNode::parameter(0)))).into_object()
 }
 
+/// Returns a constraint that accepts every subject and requires the value to
+/// be text.
+fn accepts_only_text() -> Object {
+    // node_function ·· ⟨node_function ·· ⟨node_is_text ·· ⟨node_parameter ·· 0⟩⟩⟩
+    RawNode::function(RawNode::function(RawNode::is_text(RawNode::parameter(0)))).into_object()
+}
+
+/// Returns the value expression `is_integer(%v%)`.
+fn is_integer_value() -> RawNode {
+    RawNode::is_integer(RawNode::parameter(0))
+}
+
+/// Returns the value expression `%v%` is an integer and `%v% >= 0`.
+fn non_negative_integer_value() -> RawNode {
+    RawNode::and(
+        is_integer_value(),
+        RawNode::not(RawNode::less(
+            RawNode::parameter(0),
+            RawNode::literal(BigInt::ZERO),
+        )),
+    )
+}
+
+/// Returns the value expression `%v%` is an integer and `%v% <= 0`.
+fn non_positive_integer_value() -> RawNode {
+    RawNode::and(
+        is_integer_value(),
+        RawNode::not(RawNode::less(
+            RawNode::literal(BigInt::ZERO),
+            RawNode::parameter(0),
+        )),
+    )
+}
+
+/// Returns the value expression `%v%` is a non-zero integer.
+fn non_zero_integer_value() -> RawNode {
+    RawNode::and(
+        is_integer_value(),
+        RawNode::not(RawNode::equal(
+            RawNode::parameter(0),
+            RawNode::literal(BigInt::ZERO),
+        )),
+    )
+}
+
+/// Returns the value expression `%v%` is an integer greater than one.
+fn denominator_value() -> RawNode {
+    RawNode::and(
+        is_integer_value(),
+        RawNode::less(RawNode::literal(BigInt::ONE), RawNode::parameter(0)),
+    )
+}
+
+/// Returns the value expression `%v%` is a non-negative integer that fits into
+/// an unsigned 32-bit integer.
+fn depth_value() -> RawNode {
+    RawNode::and(
+        is_integer_value(),
+        RawNode::and(
+            RawNode::not(RawNode::less(
+                RawNode::parameter(0),
+                RawNode::literal(BigInt::ZERO),
+            )),
+            RawNode::less(
+                RawNode::parameter(0),
+                RawNode::literal(BigInt::from(u64::from(u32::MAX) + 1)),
+            ),
+        ),
+    )
+}
+
+/// Returns the value expression `%v%` is a Unicode scalar value.
+fn code_point_value() -> RawNode {
+    let is_surrogate = RawNode::and(
+        RawNode::not(RawNode::less(
+            RawNode::parameter(0),
+            RawNode::literal(BigInt::from(0xD800)),
+        )),
+        RawNode::not(RawNode::less(
+            RawNode::literal(BigInt::from(0xDFFF)),
+            RawNode::parameter(0),
+        )),
+    );
+
+    RawNode::and(
+        non_negative_integer_value(),
+        RawNode::and(
+            RawNode::not(RawNode::less(
+                RawNode::literal(BigInt::from(0x0010_FFFF)),
+                RawNode::parameter(0),
+            )),
+            RawNode::not(is_surrogate),
+        ),
+    )
+}
+
 /// Declares `atom` to be a property constructor with the given `constraint`.
 fn declare_property_constructor(
     base: &mut OrdMap<Atom, Properties>,
@@ -110,36 +206,66 @@ pub static BASE: LazyLock<Knowledge> = LazyLock::new(|| {
 
     // --- Statements for the computation system to work ---
 
-    // These constructors still accept every value. Checking the remaining
-    // value types (integers, lists, characters, fractions, and sets) needs a
-    // reasonably fast type check that the computation system does not provide
-    // yet.
+    // These constructors still accept every value. Generic lists and the open
+    // set model place no restriction on their values, and `node_literal`
+    // accepts arbitrary data.
     let any_value = accepts_everything();
 
     for atom in [
-        // Integers
-        Atom::SUCCESSOR_OF,
-        Atom::PREDECESSOR_OF,
         // Pairs
         Atom::ATOM,
         Atom::VALUE,
         // Lists
         Atom::LIST_ITEM,
         Atom::LIST_TAIL,
-        // Characters
-        Atom::CODE_POINT,
-        // Fractions
-        Atom::NUMERATOR,
-        Atom::DENOMINATOR,
         // Sets
         Atom::CONTAINS,
-        // `node_literal` accepts arbitrary data. The depth properties take
-        // integers, which are not checked yet.
+        // `node_literal` accepts arbitrary data.
         Atom::NODE_LITERAL,
-        Atom::NODE_PARAMETER,
-        Atom::NODE_FUNCTION_SELF,
     ] {
         declare_property_constructor(&mut base, atom, any_value.clone());
+    }
+
+    // Integers have a non-negative successor value and a non-positive
+    // predecessor value.
+    for (atom, constraint) in [
+        (Atom::SUCCESSOR_OF, non_negative_integer_value()),
+        (Atom::PREDECESSOR_OF, non_positive_integer_value()),
+    ] {
+        declare_property_constructor(
+            &mut base,
+            atom,
+            property_constraint_with_value(atom, constraint),
+        );
+    }
+
+    // A character's code point is a Unicode scalar value.
+    declare_property_constructor(
+        &mut base,
+        Atom::CODE_POINT,
+        property_constraint_with_value(Atom::CODE_POINT, code_point_value()),
+    );
+
+    // Fractions are normalized: the numerator is non-zero and the denominator
+    // is greater than one.
+    for (atom, constraint) in [
+        (Atom::NUMERATOR, non_zero_integer_value()),
+        (Atom::DENOMINATOR, denominator_value()),
+    ] {
+        declare_property_constructor(
+            &mut base,
+            atom,
+            property_constraint_with_value(atom, constraint),
+        );
+    }
+
+    // Function and parameter references use non-negative 32-bit depths.
+    for atom in [Atom::NODE_PARAMETER, Atom::NODE_FUNCTION_SELF] {
+        declare_property_constructor(
+            &mut base,
+            atom,
+            property_constraint_with_value(atom, depth_value()),
+        );
     }
 
     // Bit slots accept any subject, but a bit slot may occur at most once and

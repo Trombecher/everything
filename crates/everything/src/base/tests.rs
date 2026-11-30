@@ -17,6 +17,20 @@ fn with_statement(atom: Atom, property: Object) -> Knowledge {
     knowledge
 }
 
+fn integer(value: impl Into<BigInt>) -> Object {
+    Object::new_integer(value.into())
+}
+
+fn property_value_is_valid(atom: Atom, value: Object) -> bool {
+    let subject = AtomOrComposite::Atom(Atom(3100));
+    let property: Object = Construction::new(atom.into(), value).into();
+    let knowledge = with_statement(Atom(3100), property.clone());
+
+    knowledge
+        .object_has_valid_property(&subject, &property)
+        .is_ok()
+}
+
 #[test]
 fn base_knowledge_is_valid() {
     assert!(BASE.is_valid().is_ok());
@@ -36,6 +50,106 @@ fn base_knowledge_accepts_integers() {
 }
 
 #[test]
+fn integer_constructors_restrict_their_values() {
+    for value in [integer(0), integer(1), integer(123_456)] {
+        assert!(property_value_is_valid(Atom::SUCCESSOR_OF, value));
+    }
+
+    for value in [
+        integer(-1),
+        Composite::empty().into(),
+        Composite::from("text").into(),
+        Atom::TRUE.into(),
+    ] {
+        assert!(!property_value_is_valid(Atom::SUCCESSOR_OF, value));
+    }
+
+    for value in [integer(0), integer(-1), integer(-123_456)] {
+        assert!(property_value_is_valid(Atom::PREDECESSOR_OF, value));
+    }
+
+    for value in [
+        integer(1),
+        Composite::empty().into(),
+        Composite::from("text").into(),
+        Atom::TRUE.into(),
+    ] {
+        assert!(!property_value_is_valid(Atom::PREDECESSOR_OF, value));
+    }
+}
+
+#[test]
+fn code_points_must_be_unicode_scalar_values() {
+    for value in [
+        integer(0),
+        integer(65),
+        integer(0xD7FF),
+        integer(0xE000),
+        integer(0x0010_FFFF),
+    ] {
+        assert!(property_value_is_valid(Atom::CODE_POINT, value));
+    }
+
+    for value in [
+        integer(-1),
+        integer(0xD800),
+        integer(0xDFFF),
+        integer(0x11_0000),
+        Composite::empty().into(),
+        Composite::from("A").into(),
+    ] {
+        assert!(!property_value_is_valid(Atom::CODE_POINT, value));
+    }
+}
+
+#[test]
+fn fraction_constructors_restrict_their_values() {
+    for value in [integer(1), integer(-1), integer(123_456)] {
+        assert!(property_value_is_valid(Atom::NUMERATOR, value));
+    }
+
+    for value in [
+        integer(0),
+        Composite::empty().into(),
+        Composite::from("text").into(),
+    ] {
+        assert!(!property_value_is_valid(Atom::NUMERATOR, value));
+    }
+
+    for value in [integer(2), integer(3), integer(123_456)] {
+        assert!(property_value_is_valid(Atom::DENOMINATOR, value));
+    }
+
+    for value in [
+        integer(1),
+        integer(0),
+        integer(-2),
+        Composite::empty().into(),
+        Composite::from("text").into(),
+    ] {
+        assert!(!property_value_is_valid(Atom::DENOMINATOR, value));
+    }
+}
+
+#[test]
+fn depth_properties_require_non_negative_32_bit_integers() {
+    for atom in [Atom::NODE_PARAMETER, Atom::NODE_FUNCTION_SELF] {
+        for value in [integer(0), integer(1), integer(u32::MAX)] {
+            assert!(property_value_is_valid(atom, value));
+        }
+
+        for value in [
+            integer(-1),
+            integer(u64::from(u32::MAX) + 1),
+            Composite::empty().into(),
+            Composite::from("text").into(),
+        ] {
+            assert!(!property_value_is_valid(atom, value));
+        }
+    }
+}
+
+#[test]
 fn base_knowledge_accepts_the_property_constructor_constraint() {
     let constraint = BASE
         .properties_of_atom(&Atom::PROPERTY_CONSTRUCTOR)
@@ -51,8 +165,22 @@ fn base_constraints_are_nodes() {
     for constraint in [
         super::accepts_everything(),
         super::accepts_only_nodes(),
+        super::accepts_only_text(),
         super::property_constraint(Atom::NON_CONSTRUCTED_PROPERTY),
         super::property_constraint(Atom::PROPERTY_CONSTRUCTOR),
+        super::property_constraint_with_value(
+            Atom::SUCCESSOR_OF,
+            super::non_negative_integer_value(),
+        ),
+        super::property_constraint_with_value(
+            Atom::PREDECESSOR_OF,
+            super::non_positive_integer_value(),
+        ),
+        super::property_constraint_with_value(Atom::CODE_POINT, super::code_point_value()),
+        super::property_constraint_with_value(Atom::NUMERATOR, super::non_zero_integer_value()),
+        super::property_constraint_with_value(Atom::DENOMINATOR, super::denominator_value()),
+        super::property_constraint_with_value(Atom::NODE_PARAMETER, super::depth_value()),
+        super::property_constraint_with_value(Atom::NODE_FUNCTION_SELF, super::depth_value()),
         super::bit_slot_constraint(Atom::BIT_SLOT_0),
     ] {
         let parsed = Node::new(&constraint, &BASE).expect("base constraint is a node");
