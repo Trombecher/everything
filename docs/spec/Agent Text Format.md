@@ -9,7 +9,7 @@
 [Chapter 3 - Computation](../public/3%20-%20Computation.md),
 [Agent DSL design note](../design/agent-dsl.md).
 
-**Notation.** `#name#` denotes a metavariable: text of the named kind.
+**Notation.** `%name%` denotes a metavariable: text of the named kind.
 Metavariables never appear in a document.
 
 **Contents:** [1 Scope](#1-scope) · [2 Documents](#2-documents) ·
@@ -60,15 +60,15 @@ does not.
 ## 3. Lexical structure
 
 ```
-#alias#      ::= [A-Za-z_][A-Za-z0-9_]*      but not `_`, not a reserved word
-#binding#    ::= "$" [A-Za-z0-9_]+
-#depth#      ::= "$^" [0-9]+                parameter at depth
-#self#       ::= "$~" [0-9]+                enclosing function at depth
-#atom#       ::= "@" [0-9]+                 decimal u128
-#integer#    ::= "-"? [0-9]+                canonical: no leading zeros, no "+"
-#text#       ::= '"' ... '"'                \" \\ \n \r \t \u{...}
-#character#  ::= "'" ... "'"
-#byte#       ::= "0x" [0-9A-Fa-f]{2}
+%alias%      ::= [A-Za-z_][A-Za-z0-9_]*      but not `_`, not a reserved word
+%binding%    ::= "$" [A-Za-z0-9_]+
+%depth%      ::= "$^" [0-9]+                parameter at depth
+%self%       ::= "$~" [0-9]+                enclosing function at depth
+%atom%       ::= "@" [0-9]+                 decimal u128
+%integer%    ::= "-"? [0-9]+                canonical: no leading zeros, no "+"
+%text%       ::= '"' ... '"'                \" \\ \n \r \t \u{...}
+%character%  ::= "'" ... "'"
+%byte%       ::= "0x" [0-9A-Fa-f]{2}
 ```
 
 - Whitespace separates tokens and is otherwise insignificant.
@@ -84,12 +84,12 @@ does not.
 
 ## 4. Aliases
 
-An #alias# is a name for an object. Aliases exist only in text and are compiled
+An %alias% is a name for an object. Aliases exist only in text and are compiled
 away before the objects are used; they never appear inside an object.
 
 Two alias sources exist:
 
-1. **Document definitions** (§6): `#alias# = new` and `#alias# = #object#`.
+1. **Document definitions** (§6): `%alias% = new` and `%alias% = %object%`.
 2. **An alias table** supplied to the transformation, which maps names to
    objects.
 
@@ -109,7 +109,7 @@ object, a definition needs no further qualification.
 
 ## 5. Bindings
 
-A #binding# is a local name for a function parameter. Bindings are lexical and
+A %binding% is a local name for a function parameter. Bindings are lexical and
 are compiled to depth references; like aliases, they never survive compilation.
 
 - `$name` refers to the parameter of the nearest enclosing `|->` that binds
@@ -132,17 +132,17 @@ object is the depth: `$^0` and `$x` under `$x |->` both compile to
 A knowledge document is a sequence of lines. Each line is one of:
 
 ```
-add    #atom# is #object#
-remove #atom# is #object#
-#alias# = new
-#alias# = #object#
+add    %atom% is %object%
+remove %atom% is %object%
+%alias% = new
+%alias% = %object%
 ```
 
-- In `add` and `remove`, `#atom#` is an expression that must denote an atom.
-- `#object#` is any expression.
+- In `add` and `remove`, `%atom%` is an expression that must denote an atom.
+- `%object%` is any expression.
 - `add` of a statement that is already present does nothing. `remove` of a
   statement that is absent does nothing. Both are idempotent.
-- `#alias# = new` binds a freshly generated atom. It does not modify any
+- `%alias% = new` binds a freshly generated atom. It does not modify any
   knowledge. Generation is a tooling concern; the identifier must be a `u128`
   that is unique among what the tool considers fresh.
 - Definitions take effect for subsequent lines. Use before definition is an
@@ -184,16 +184,16 @@ Lowest first. Operators of one level associate left unless stated otherwise.
 
 | level | forms |
 | --- | --- |
-| 1 | `#binding# \|-> #expr#`, `let #binding# = #value# in #body#` (bodies extend to the end) |
-| 2 | `#a# ·· #b#` (right) |
-| 3 | `#a# or #b#`, `#a# xor #b#` |
-| 4 | `#a# and #b#` |
-| 5 | `not #a#` |
-| 6 | `#a# = #b#`, `#a# < #b#` (non-associative) |
-| 7 | `#a# + #b#`, `#a# union #b#`, `#a# intersection #b#`, `#a# difference #b#` |
-| 8 | `#a# * #b#` |
-| 9 | `#a# #b#` (call, left) |
-| 10 | grouping `( #expr# )`, `if …`, `literal …`, `build …`, primaries |
+| 1 | `%binding% \|-> %expr%`, `let %binding% = %value% in %body%` (bodies extend to the end) |
+| 2 | `%a% ·· %b%` (right) |
+| 3 | `%a% or %b%`, `%a% xor %b%` |
+| 4 | `%a% and %b%` |
+| 5 | `not %a%` |
+| 6 | `%a% = %b%`, `%a% < %b%` (non-associative) |
+| 7 | `%a% + %b%`, `%a% union %b%`, `%a% intersection %b%`, `%a% difference %b%` |
+| 8 | `%a% * %b%` |
+| 9 | `%a% %b%` (call, left) |
+| 10 | grouping `( %expr% )`, `if …`, `literal …`, `build …`, primaries |
 
 A leading `-` belongs to an integer only where an operand is expected; otherwise
 it is not a token of the language (there is no subtraction operator).
@@ -208,48 +208,48 @@ except `literal` has only node slots; `literal` takes a single object slot.
 
 | syntax | object |
 | --- | --- |
-| `#binding# \|-> #expr#`, `_ \|-> #expr#` | `⟨node_function ·· #body#, parameter_name ·· "#name#"⟩` when named, `⟨node_function ·· #body#⟩` when not |
-| `$#name#` | `⟨node_parameter ·· #n#⟩` |
-| `$^#n#` | `⟨node_parameter ·· #n#⟩` |
-| `$~#n#` | `⟨node_function_self ·· #n#⟩` |
-| `#a# #b#` | `⟨node_call_callee ·· #a#, node_call_with ·· #b#⟩` |
-| `let #binding# = #value# in #body#` | `⟨node_call_callee ·· ⟨node_function ·· #body#, parameter_name ·· "#name#"⟩, node_call_with ·· #value#⟩` |
-| `literal #object#` | `⟨node_literal ·· #object#⟩` |
+| `%binding% \|-> %expr%`, `_ \|-> %expr%` | `⟨node_function ·· %body%, parameter_name ·· "%name%"⟩` when named, `⟨node_function ·· %body%⟩` when not |
+| `$%name%` | `⟨node_parameter ·· %n%⟩` |
+| `$^%n%` | `⟨node_parameter ·· %n%⟩` |
+| `$~%n%` | `⟨node_function_self ·· %n%⟩` |
+| `%a% %b%` | `⟨node_call_callee ·· %a%, node_call_with ·· %b%⟩` |
+| `let %binding% = %value% in %body%` | `⟨node_call_callee ·· ⟨node_function ·· %body%, parameter_name ·· "%name%"⟩, node_call_with ·· %value%⟩` |
+| `literal %object%` | `⟨node_literal ·· %object%⟩` |
 
 **Operators**
 
 | syntax | object |
 | --- | --- |
-| `#a# = #b#` | `⟨node_equal_first ·· #a#, node_equal_second ·· #b#⟩` |
-| `#a# < #b#` | `⟨node_less_first ·· #a#, node_less_second ·· #b#⟩` |
-| `#a# and #b#` | `⟨node_and_first ·· #a#, node_and_second ·· #b#⟩` |
-| `#a# or #b#` | `⟨node_or_first ·· #a#, node_or_second ·· #b#⟩` |
-| `#a# xor #b#` | `⟨node_xor_first ·· #a#, node_xor_second ·· #b#⟩` |
-| `not #a#` | `⟨node_not ·· #a#⟩` |
-| `#a# + #b#` | `⟨node_add_first ·· #a#, node_add_second ·· #b#⟩` |
-| `#a# * #b#` | `⟨node_multiply_first ·· #a#, node_multiply_second ·· #b#⟩` |
-| `#a# union #b#` | `⟨node_set_union_first ·· #a#, node_set_union_second ·· #b#⟩` |
-| `#a# intersection #b#` | `⟨node_set_intersection_first ·· #a#, node_set_intersection_second ·· #b#⟩` |
-| `#a# difference #b#` | `⟨node_set_difference_first ·· #a#, node_set_difference_second ·· #b#⟩` |
+| `%a% = %b%` | `⟨node_equal_first ·· %a%, node_equal_second ·· %b%⟩` |
+| `%a% < %b%` | `⟨node_less_first ·· %a%, node_less_second ·· %b%⟩` |
+| `%a% and %b%` | `⟨node_and_first ·· %a%, node_and_second ·· %b%⟩` |
+| `%a% or %b%` | `⟨node_or_first ·· %a%, node_or_second ·· %b%⟩` |
+| `%a% xor %b%` | `⟨node_xor_first ·· %a%, node_xor_second ·· %b%⟩` |
+| `not %a%` | `⟨node_not ·· %a%⟩` |
+| `%a% + %b%` | `⟨node_add_first ·· %a%, node_add_second ·· %b%⟩` |
+| `%a% * %b%` | `⟨node_multiply_first ·· %a%, node_multiply_second ·· %b%⟩` |
+| `%a% union %b%` | `⟨node_set_union_first ·· %a%, node_set_union_second ·· %b%⟩` |
+| `%a% intersection %b%` | `⟨node_set_intersection_first ·· %a%, node_set_intersection_second ·· %b%⟩` |
+| `%a% difference %b%` | `⟨node_set_difference_first ·· %a%, node_set_difference_second ·· %b%⟩` |
 
 **Multi-child forms**
 
-`if #c# then #a# else #b#` is
-`⟨node_if_condition ·· #c#, node_if_then ·· #a#, node_if_else ·· #b#⟩`.
-The remaining forms take labels (`#construct#(#label# = #expr#, …)`):
+`if %c% then %a% else %b%` is
+`⟨node_if_condition ·· %c%, node_if_then ·· %a%, node_if_else ·· %b%⟩`.
+The remaining forms take labels (`%construct%(%label% = %expr%, …)`):
 
 | syntax | object |
 | --- | --- |
-| `has_property(subject = #a#, property = #b#)` | `⟨node_has_property_subject ·· #a#, node_has_property_property ·· #b#⟩` |
-| `contains(element = #a#, set = #b#)` | `⟨node_set_contains_element ·· #a#, node_set_contains_set ·· #b#⟩` |
-| `values(object = #a#, constructor = #b#)` | `⟨node_construction_values_object ·· #a#, node_construction_values_property_constructor ·· #b#⟩` |
-| `map(set = #a#, mapper = #b#)` | `⟨node_set_map_set ·· #a#, node_set_map_mapper ·· #b#⟩` |
-| `filter(set = #a#, predicate = #b#)` | `⟨node_set_filter_set ·· #a#, node_set_filter_filter ·· #b#⟩` |
-| `every(set = #a#, predicate = #b#)` | `⟨node_set_every_set ·· #a#, node_set_every_predicate ·· #b#⟩` |
-| `any(set = #a#, predicate = #b#)` | `⟨node_set_any_set ·· #a#, node_set_any_predicate ·· #b#⟩` |
-| `fold_set(set = #a#, folder = #b#, initial = #c#)` | `⟨node_set_fold_set ·· #a#, node_set_fold_folder ·· #b#, node_set_fold_initial ·· #c#⟩` |
+| `has_property(subject = %a%, property = %b%)` | `⟨node_has_property_subject ·· %a%, node_has_property_property ·· %b%⟩` |
+| `contains(element = %a%, set = %b%)` | `⟨node_set_contains_element ·· %a%, node_set_contains_set ·· %b%⟩` |
+| `values(object = %a%, constructor = %b%)` | `⟨node_construction_values_object ·· %a%, node_construction_values_property_constructor ·· %b%⟩` |
+| `map(set = %a%, mapper = %b%)` | `⟨node_set_map_set ·· %a%, node_set_map_mapper ·· %b%⟩` |
+| `filter(set = %a%, predicate = %b%)` | `⟨node_set_filter_set ·· %a%, node_set_filter_filter ·· %b%⟩` |
+| `every(set = %a%, predicate = %b%)` | `⟨node_set_every_set ·· %a%, node_set_every_predicate ·· %b%⟩` |
+| `any(set = %a%, predicate = %b%)` | `⟨node_set_any_set ·· %a%, node_set_any_predicate ·· %b%⟩` |
+| `fold_set(set = %a%, folder = %b%, initial = %c%)` | `⟨node_set_fold_set ·· %a%, node_set_fold_folder ·· %b%, node_set_fold_initial ·· %c%⟩` |
 
-**Unary forms** `#construct#(#expr#)` — the label is omitted, and no other arity
+**Unary forms** `%construct%(%expr%)` — the label is omitted, and no other arity
 exists.
 
 `count`, `unwrap`, `properties_of`, `composite_from_set`, `has_a_set_item`,
@@ -257,7 +257,7 @@ exists.
 `constructor_of`, `value_of`, `is_atom`, `is_composite`, `is_construction`,
 `is_integer`, `is_character`, `is_text`, `is_byte`, `is_node`.
 
-`count(#x#)` is `⟨node_set_count ·· #x#⟩`; the others follow the same pattern with
+`count(%x%)` is `⟨node_set_count ·· %x%⟩`; the others follow the same pattern with
 `node_set_unwrap_set`, `node_properties_of`, `node_composite_from_set`,
 `node_has_a_set_item`, `node_atoms_with_property`, `node_atoms_with_constructor`,
 `node_query_constructions`, `node_constructor_of_construction`,
@@ -269,10 +269,10 @@ exists.
 
 | syntax | object |
 | --- | --- |
-| `build {#a#, #b#}` | `⟨node_new_set_item ·· #a#, node_new_set_item ·· #b#⟩` |
-| `build ⟨#a#, #b#⟩` | `⟨node_new_composite_property ·· #a#, node_new_composite_property ·· #b#⟩` |
-| `build (#c# ·· #v#)` | `⟨node_new_construction_constructor ·· #c#, node_new_construction_value ·· #v#⟩` |
-| `build [#a#, #b#, …]` | the recursive lowering of §7.3.1 |
+| `build {%a%, %b%}` | `⟨node_new_set_item ·· %a%, node_new_set_item ·· %b%⟩` |
+| `build ⟨%a%, %b%⟩` | `⟨node_new_composite_property ·· %a%, node_new_composite_property ·· %b%⟩` |
+| `build (%c% ·· %v%)` | `⟨node_new_construction_constructor ·· %c%, node_new_construction_value ·· %v%⟩` |
+| `build [%a%, %b%, …]` | the recursive lowering of §7.3.1 |
 
 #### 7.2.1 Labels
 
@@ -291,10 +291,10 @@ build a set, a composite, a construction, or a list from values, use `build`:
 
 | form | node |
 | --- | --- |
-| `build {#a#, #b#}` | new set |
-| `build ⟨#a#, #b#⟩` | new composite |
-| `build (#c# ·· #v#)` | new construction |
-| `build [#a#, #b#, …]` | the lowering of §7.3.1 |
+| `build {%a%, %b%}` | new set |
+| `build ⟨%a%, %b%⟩` | new composite |
+| `build (%c% ·· %v%)` | new construction |
+| `build [%a%, %b%, …]` | the lowering of §7.3.1 |
 
 - `build` builds exactly one layer. To build a nested construction, write
   `build ⟨build (literal name ·· $x)⟩`: the inner `build` is not implied.
@@ -306,48 +306,48 @@ build a set, a composite, a construction, or a list from values, use `build`:
 
 #### 7.3.1 Lists
 
-`build [#a#, …]` is shorthand for the recursive composite that a list is. It
+`build [%a%, …]` is shorthand for the recursive composite that a list is. It
 lowers completely at compile time, and it is the only form that does not build a
 single layer:
 
 ```
 build []              ⇒  literal ⟨⟩
-build [#a#]           ⇒  build ⟨
-                            build (literal list_item ·· #a#),
+build [%a%]           ⇒  build ⟨
+                            build (literal list_item ·· %a%),
                             build (literal list_tail ·· literal ⟨⟩)
                           ⟩
-build [#a#, #b#, …]   ⇒  build ⟨
-                            build (literal list_item ·· #a#),
-                            build (literal list_tail ·· build [#b#, …])
+build [%a%, %b%, …]   ⇒  build ⟨
+                            build (literal list_item ·· %a%),
+                            build (literal list_tail ·· build [%b%, …])
                           ⟩
 ```
 
-The result is the composite that `[#a#, #b#, …]` denotes, built from evaluated
+The result is the composite that `[%a%, %b%, …]` denotes, built from evaluated
 elements. Elements are node slots, like the children of any `build` form:
 `build [literal 1, literal 2]`.
 
 `build []` lowers to `literal ⟨⟩` rather than to a build node, because no build
 node takes zero children.
 
-`build [#a#, …]` is **canonical**, so the shorthand round-trips. A new-composite
+`build [%a%, …]` is **canonical**, so the shorthand round-trips. A new-composite
 node is a *built list* iff it has exactly two members, both of the form
 `node_new_composite_property ·· …`, one of which is
 
 ```
 ⟨node_new_construction_constructor ·· ⟨node_literal ·· list_item⟩,
- node_new_construction_value ·· #a#⟩
+ node_new_construction_value ·· %a%⟩
 ```
 
 and the other is
 
 ```
 ⟨node_new_construction_constructor ·· ⟨node_literal ·· list_tail⟩,
- node_new_construction_value ·· #tail#⟩
+ node_new_construction_value ·· %tail%⟩
 ```
 
-where `#tail#` is either `⟨node_literal ·· ⟨⟩⟩` or another built list. The members
+where `%tail%` is either `⟨node_literal ·· ⟨⟩⟩` or another built list. The members
 are a set, so which comes first in the object does not matter. A built list is
-written `build [#a#, …]`; any other new-composite node is written `build ⟨…⟩`
+written `build [%a%, …]`; any other new-composite node is written `build ⟨…⟩`
 (§8).
 
 Recognition is exact. A new-composite node that is not a built list — including a
@@ -367,7 +367,7 @@ operands of an operator, the callee and argument of a call, the value and body o
 author wants to write a plain value, the value is quoted:
 
 ```
-literal #object#        ⟨node_literal ·· #object#⟩
+literal %object%        ⟨node_literal ·· %object%⟩
 ```
 
 **Nothing is quoted implicitly.** `1 + 2` is rejected, because `1` denotes an
@@ -394,24 +394,24 @@ add node object.
 
 | text | object |
 | --- | --- |
-| `@#id#`, `#alias#` | atom |
-| `#integer#` | integer |
-| `#text#` | text |
-| `#character#` | character |
-| `#byte#` | byte (a `bit_slot_0` … `bit_slot_7` composite) |
-| `⟨#a#, #b#⟩` | composite |
-| `#a# ·· #b#` | construction |
-| `{#a#, #b#}` | canonical set: `⟨contains ·· #a#, contains ·· #b#⟩` |
-| `[#a#, #b#]` | list: `⟨list_item ·· #a#, list_tail ·· …⟩` |
+| `@%id%`, `%alias%` | atom |
+| `%integer%` | integer |
+| `%text%` | text |
+| `%character%` | character |
+| `%byte%` | byte (a `bit_slot_0` … `bit_slot_7` composite) |
+| `⟨%a%, %b%⟩` | composite |
+| `%a% ·· %b%` | construction |
+| `{%a%, %b%}` | canonical set: `⟨contains ·· %a%, contains ·· %b%⟩` |
+| `[%a%, %b%]` | list: `⟨list_item ·· %a%, list_tail ·· …⟩` |
 | `{}`, `⟨⟩`, `[]` | the empty composite |
 
 Two composite shapes have a dedicated text:
 
 - A composite is a *canonical set* iff every one of its members is a construction
-  `contains ·· #x#`. It is written `{#x#, …}`.
-- A composite is a *list* iff it has exactly one member `list_item ·· #a#` and one
-  member `list_tail ·· #t#`, where `#t#` is `⟨⟩` or a list. It is written
-  `[#a#, …]`.
+  `contains ·· %x%`. It is written `{%x%, …}`.
+- A composite is a *list* iff it has exactly one member `list_item ·· %a%` and one
+  member `list_tail ·· %t%`, where `%t%` is `⟨⟩` or a list. It is written
+  `[%a%, …]`.
 
 The empty composite is at once the empty set, the empty list, and the empty
 composite. It has one text: `⟨⟩`.
@@ -423,27 +423,27 @@ an alias table, and produces text. It is deterministic, and it needs no context:
 every object has exactly one text.
 
 1. An object that the alias table maps is written as that alias. Otherwise an
-   atom is written as `@#id#`.
+   atom is written as `@%id%`.
 2. A node object is written with a construct form only if it is exactly the
    object that construct compiles to, with no extra properties. A node with an
    annotation is written as its object, because the construct form would drop the
    annotation. Among new-composite nodes with no extra properties, a built list
-   (§7.3.1) is written `build [#a#, …]` and any other is written `build ⟨…⟩`.
-3. `⟨node_literal ·· #object#⟩` is written as `literal`, followed by the text of
-   `#object#`.
-4. A parameter reference is written as `$#name#` when the function at that depth
+   (§7.3.1) is written `build [%a%, …]` and any other is written `build ⟨…⟩`.
+3. `⟨node_literal ·· %object%⟩` is written as `literal`, followed by the text of
+   `%object%`.
+4. A parameter reference is written as `$%name%` when the function at that depth
    has a `parameter_name` that is a valid `$`-binding name and no nearer function
-   of the same name shadows it; otherwise as `$^#n#`. A self-reference is written
-   as `$~#n#`. A function without a usable `parameter_name` is written as
-   `_ |-> #body#`.
-5. `⟨node_call_callee ·· ⟨node_function ·· #body#⟩, node_call_with ·· #value#⟩` is
-   written as `let … = #value# in #body#`, so a direct application of a function
+   of the same name shadows it; otherwise as `$^%n%`. A self-reference is written
+   as `$~%n%`. A function without a usable `parameter_name` is written as
+   `_ |-> %body%`.
+5. `⟨node_call_callee ·· ⟨node_function ·· %body%⟩, node_call_with ·· %value%⟩` is
+   written as `let … = %value% in %body%`, so a direct application of a function
    value has one canonical spelling.
-6. Statements are written one per line as `add #atom# is #object#`, or `remove`
+6. Statements are written one per line as `add %atom% is %object%`, or `remove`
    for statements that are to be removed.
 7. A composite is written as a canonical set or a list when it has one of those
-   shapes (§7.5), and as `⟨#a#, …⟩` otherwise. A construction is written
-   `#c# ·· #v#`. Atoms, integers, text, characters, and bytes use their
+   shapes (§7.5), and as `⟨%a%, …⟩` otherwise. A construction is written
+   `%c% ·· %v%`. Atoms, integers, text, characters, and bytes use their
    literals.
 
 Because every construct form compiles back to exactly the object it came from,
@@ -487,7 +487,7 @@ re-litigated by accident.
   spelled out in the specification rather than inferred from context.
 - **No version marker.** The text is ephemeral and is compiled by the same
   process that produced it. Versioning belongs to the process, not to the text.
-- **Juxtaposition is a call.** `#a# #b#` is the call object. Construction is
+- **Juxtaposition is a call.** `%a% %b%` is the call object. Construction is
   `··`, a distinct token, so a call and a construction are never confused. A node
   is a language construct, not something that is "called".
 - **Aliases are macros, not knowledge.** They are compiled away and therefore
@@ -500,7 +500,7 @@ re-litigated by accident.
   There is no sugar that hides which statements are written.
 - **Function atoms are written with anonymous references.** A function atom
   stores its body, not a function object, so the value of `node_function` is the
-  body and there is no binder to name. The body uses `$^#n#`:
+  body and there is no binder to name. The body uses `$^%n%`:
 
   ```
   double = new
