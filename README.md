@@ -44,7 +44,7 @@ Child positions contain nodes, so plain data is wrapped in an explicit literal n
 
 ## Project status
 
-Everything is under active development. The workspace currently contains the core object model, the computation system, validation, and a persistent file-backed knowledge base. There is no end-user application or stable public API yet; expect interfaces and formats to change.
+Everything is under active development. The workspace currently contains the core object model, the computation system, validation, a persistent file-backed knowledge base, the agent text format, and an HTTP server plus headless binary for serving a knowledge base. There is no end-user application or stable public API yet; expect interfaces and formats to change.
 
 ## Repository layout
 
@@ -52,6 +52,8 @@ Everything is under active development. The workspace currently contains the cor
 | ------------------------ | ------------------------------------------------------------------------ |
 | `crates/everything`      | Object model, knowledge, validation, and the computation system.         |
 | `crates/everything_db`   | Persistence of a knowledge base in the versioned single-file format.     |
+| `crates/everything_dsl`  | Parser and printer for the Agent Text Format.                            |
+| `crates/everything_server` | Tauri-free HTTP server library and the headless `knowledge_server` binary. |
 | `crates/generate_ulids`  | Small utility that prints ULIDs for generating globally unique atom ids. |
 | `docs/public`            | The guided documentation and conceptual chapters.                        |
 | `docs/spec`              | Normative specifications, including the file format.                     |
@@ -74,6 +76,17 @@ cargo run -p generate_ulids
 ```
 
 This prints ten ULIDs. Atom ids carry no semantic meaning and should be globally unique, so a combination of time and randomness is strongly recommended.
+
+To serve a knowledge base over HTTP (headless, without the desktop app), run:
+
+```sh
+cargo run -p everything_server -- knowledge.everything --create --base --port 3000
+```
+
+The binary prints the URL it serves. The HTTP API is documented by the server
+crate; the desktop app in
+[Everything Explorer](https://github.com/Trombecher/everything-explorer) is one
+client of it.
 
 ## Documentation
 

@@ -1,0 +1,31 @@
+[package]
+name = "everything_server"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "everything_server"
+
+[[bin]]
+name = "knowledge_server"
+path = "src/main.rs"
+
+[dependencies]
+everything = { path = "../everything" }
+everything_db = { path = "../everything_db" }
+axum = "0.8.9"
+tokio = { version = "1.54.1", features = [
+    "net",
+    "sync",
+    "rt",
+    "macros",
+    "signal",
+] }
+tokio-stream = "0.1.17"
+tower-http = { version = "0.7.1", features = ["cors"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
