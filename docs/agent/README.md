@@ -1,0 +1,410 @@
+# Using the Knowledge Server
+
+This is the protocol guide for a program or model that reads and writes an
+Everything knowledge base. Request and response bodies are written in the
+[Agent Text Format](../spec/Agent%20Text%20Format.md). That specification defines
+the text and the objects it denotes; this guide defines the exchange around it.
+
+The text is **ephemeral**. The server compiles it to objects, evaluates or stores
+the objects, and writes objects back as text. Nothing is stored as text and no
+version marker is required.
+
+A knowledge base is a set of statements. A statement is a subject atom together
+with a value object. Reading means computing on those statements; writing means
+adding and removing them. See [Chapter 2 - Knowledge](../public/2%20-%20Knowledge.md)
+for the model.
+
+## The loop
+
+1. **Read.** `evaluate`, `valuesOf`, or `constructionValues` return objects or
+   sets of objects.
+2. **Decide.** Call `evaluate` for each computation you cannot do in your head.
+3. **Write.** Send one knowledge document to `changeStatements`.
+
+Then read again. Writes are batches, not transactions with reads: no endpoint
+reads and writes in one step.
+
+## Transport
+
+```
+base URL   http://127.0.0.1:3000/api/v1      (knowledge_server <PATH> --base-with-names)
+method     POST unless marked GET
+format     ?format=dsl   Agent Text Format
+           ?format=json  the lossless JSON wire form (default)
+```
+
+- The query parameter selects the format. `Content-Type` is ignored for that
+  decision.
+- In DSL mode an object payload is raw `text/plain; charset=utf-8`. Do **not**
+  JSON-escape a multi-line knowledge document: the escaping costs tokens and is
+  a common source of malformed requests.
+- `format=dsl` is optional per request. The JSON endpoints keep working
+  unchanged.
+- The text is UTF-8 and uses `⟨`, `⟩`, `··`, and `|->`; these have no ASCII
+  alternatives.
+
+The examples below assume a server seeded with `--base-with-names`, so every
+built-in atom can be written by name. Without names the server still accepts
+`@<id>` for every atom.
+
+### Headers
+
+| header | direction | meaning |
+| --- | --- | --- |
+| `X-Everything-Kind` | response | `object` or `iterator` for `evaluate` |
+| `X-Everything-Token` | response | iterator token when the kind is `iterator` |
+| `X-Everything-Exhausted` | response | `true`/`false` for an `iteratorValues` page |
+
+Header names are case-insensitive.
+
+## Endpoints
+
+| endpoint | request | response |
+| --- | --- | --- |
+| `POST evaluate` | one object document | object text, or an iterator token |
+| `POST valuesOf` | one object document | set of its properties |
+| `POST constructionValues` | list `[object, constructor]` | set of matching values |
+| `POST changeStatements` | knowledge document | `204 No Content` |
+| `POST iteratorValues` | JSON `{token, skip?, limit}` | set page |
+| `POST deleteIterator` | JSON `{token}` | `204 No Content` |
+| `GET knownAtoms` | — | JSON array of decimal atom ids |
+
+Administrative endpoints (`GET servingPath`, `POST validate`, `POST compact`,
+`POST clear`) are described at the end.
+
+### `evaluate`
+
+Evaluates one object document. The body is compiled with the current knowledge;
+a root that is not a node evaluates to `undefined` instead of failing.
+
+```http
+POST /api/v1/evaluate?format=dsl
+Content-Type: text/plain; charset=utf-8
+
+literal 1 + literal 2
+```
+
+```http
+200 OK
+Content-Type: text/plain; charset=utf-8
+X-Everything-Kind: object
+
+3
+```
+
+A node whose result is a lazily computed set is **not** materialised. The body is
+empty and the iterator is returned by token:
+
+```http
+200 OK
+Content-Type: text/plain; charset=utf-8
+X-Everything-Kind: iterator
+X-Everything-Token: 1
+```
+
+Always check `X-Everything-Kind` before parsing the body. A set result may arrive
+either way: `literal {1, 2}` is fully evaluated and returns as an object, while
+`map(…)` returns an iterator.
+
+### `valuesOf`
+
+Returns the **properties** of one object: for an atom its statements in the
+knowledge, for a composite its members. This is the endpoint behind
+`properties_of`; despite the name it does not take a constructor filter. A
+construction has no properties and is rejected.
+
+```http
+POST /api/v1/valuesOf?format=dsl
+
+david
+```
+
+```http
+200 OK
+
+{person, name ·· "david", age ·· 42}
+```
+
+The body is an **object** document, not a node document: write `david`, not
+`literal david`. The literal would be the object whose properties are queried,
+and the answer would be `{node_literal ·· david}`.
+
+The result is always a set, printed canonically as `{…}`. An empty result prints
+`⟨⟩`, because the empty set is the empty composite. To read the values of one
+constructor only, use `values(object = …, constructor = …)` in `evaluate`.
+
+### `constructionValues`
+
+Takes the ordered list `[object, constructor]` and returns the values that occur
+in the object's properties under that constructor. In JSON mode the same request
+is an object with `object` and `constructor` fields.
+
+```http
+POST /api/v1/constructionValues?format=dsl
+
+[david, age]
+```
+
+The list holds objects, so the atoms are written directly. `[literal david,
+literal age]` would ask about two literal nodes and return the empty set.
+
+```http
+200 OK
+
+{42}
+```
+
+Only a two-element list is accepted; any other shape is `400 Bad Request`.
+
+### `changeStatements`
+
+Applies one knowledge document. The document may change several atoms, because
+every `add` and `remove` line names its atom. The response is `204 No Content`.
+
+```http
+POST /api/v1/changeStatements?format=dsl
+
+person = new
+david = new
+add person is name ·· "person"
+add david is name ·· "david"
+add person is non_constructed_property ·· ($s |-> literal true)
+add david is person
+```
+
+Rules that matter when writing:
+
+- `%alias% = new` binds a fresh atom for the rest of the document. It creates
+  nothing by itself; it only gives the atom a name. Generation is a server
+  concern, so never invent ids.
+- A document definition is local to the request. To use the atom in a later
+  request, give it a `name` statement as in the example.
+- All removals are applied before all additions, whatever the line order.
+  `remove a is b` together with `add a is b` leaves the statement present.
+- Writes are idempotent: adding a present statement or removing an absent one
+  does nothing. Re-sending the same document is safe.
+- The knowledge is **not validated** before it is stored. Use `validate` if the
+  model must be checked. A document that fails to compile is rejected whole
+  (`422`) and nothing is written.
+- Definitions must precede their use.
+
+### `iteratorValues`
+
+Returns one page of a lazy set. The request is JSON in both formats because it
+carries no objects.
+
+```http
+POST /api/v1/iteratorValues?format=dsl
+Content-Type: application/json
+
+{"token": 1, "skip": 0, "limit": 100}
+```
+
+```http
+200 OK
+Content-Type: text/plain; charset=utf-8
+X-Everything-Exhausted: false
+
+{1, 2, 3}
+```
+
+- `limit` is required; `skip` defaults to `0`.
+- A page is printed as a canonical set. Item order is not significant, and an
+  empty page prints `⟨⟩`.
+- `X-Everything-Exhausted: true` means the page was the last one and the server
+  deleted the iterator. A later page with the same token is `404`.
+- If you stop early, call `deleteIterator` so the server can release the
+  snapshot.
+
+### `deleteIterator`
+
+```http
+POST /api/v1/deleteIterator
+Content-Type: application/json
+
+{"token": 1}
+```
+
+Always `204`, even for an unknown token, so cleanup is unconditional.
+
+### `knownAtoms`
+
+```http
+GET /api/v1/knownAtoms
+```
+
+Returns a JSON array of decimal atom ids. This endpoint is JSON-only; it is the
+one place where the text format has no equivalent. Use it to discover whether an
+atom exists, then address it as `@<id>` or by its `name`.
+
+## Aliases
+
+Names in text are aliases for atoms. Two sources are combined for every request:
+
+1. every built-in atom name (`true`, `undefined`, `non_constructed_property`,
+   `node_function`, …);
+2. every `name ·· %text%` statement in the current knowledge.
+
+An alias is not knowledge. It is compiled away, so two names for one atom are
+fine and renaming an atom never changes its meaning. An unknown name is a compile
+error with a suggestion; it never creates an atom.
+
+```http
+POST /api/v1/evaluate?format=dsl
+
+values(object = literal david, constructor = literal age)
+```
+
+`david` and `age` resolve because the transaction above stored `name`
+statements for them. Within one knowledge document, use local definitions
+instead; they shadow names from the knowledge.
+
+## Paging and cost
+
+- **Nothing is dumped for you.** `evaluate` returns one object or a token, and
+  every set endpoint returns exactly the set it computes. Choose expressions
+  that compute the set you need rather than reading everything and filtering in
+  your context.
+- **Page what you need.** Use a `limit` you can consume. `skip` is cheap only
+  after the server has walked the skipped values; prefer a higher `limit` over
+  repeated `skip`.
+- **Filter server-side.** `values(object = …, constructor = …)` returns only the
+  matching values. `atoms_with_property`, `atoms_with_constructor`, and
+  `constructions` answer queries without enumerating atoms yourself.
+- **Names are cheaper and more stable than ids.** Printed objects use names when
+  the knowledge knows one, and `@<id>` otherwise. Store names for anything you
+  will address again.
+- **Text is canonical, not identical.** Construct forms are only used when a node
+  has exactly the object they compile to. A node with extra properties prints
+  structurally as `⟨node_… ·· …, annotation ·· …⟩`. Feeding printed text back is
+  always valid, but it need not be byte-for-byte what you sent.
+- **`literal` costs tokens and is not optional.** A child in a node slot must be
+  a node; plain data is written `literal %object%`. The compiler rejects
+  `1 + 2`; write `literal 1 + literal 2`. Do not add `literal` in data positions
+  (`{1, 2}`, `⟨1, 2⟩`, `age ·· 42`), where it changes the object.
+
+## Errors
+
+| status | cause |
+| --- | --- |
+| `400` | unknown `format`, a body that is not UTF-8, a JSON body that does not parse, or a `constructionValues` request that is not a two-element list |
+| `404` | unknown iterator token |
+| `422` | the document does not compile |
+| `500` | the knowledge store failed |
+
+A `422` body is not JSON. It is the error, the offending source line, and a
+caret:
+
+```
+1:12: expected an expression
+literal 1 +
+           ^
+```
+
+`undefined` and `invalid_object` are ordinary results, not errors. They arrive
+as `200 OK` with the body `undefined` or `invalid_object`. `undefined` reports
+an invalid input to a node; `invalid_object` reports that a node tried to
+materialise an object that is invalid in the knowledge.
+
+## Worked transaction
+
+Create three atoms: a property for the class, a property constructor for the age,
+and a person.
+
+```http
+POST /api/v1/changeStatements?format=dsl
+
+person = new
+age = new
+david = new
+add person is name ·· "person"
+add age is name ·· "age"
+add david is name ·· "david"
+add person is non_constructed_property ·· ($s |-> literal true)
+add age is property_constructor ·· ($s |-> $v |-> is_integer($v))
+add david is person
+add david is age ·· 42
+```
+
+Read the property class back:
+
+```http
+POST /api/v1/valuesOf?format=dsl
+
+david
+```
+
+```http
+200 OK
+
+{person, name ·· "david", age ·· 42}
+```
+
+Read only the age. `values` is a query, so the result is lazy:
+
+```http
+POST /api/v1/evaluate?format=dsl
+
+values(object = literal david, constructor = literal age)
+```
+
+```http
+200 OK
+X-Everything-Kind: iterator
+X-Everything-Token: 1
+```
+
+```http
+POST /api/v1/iteratorValues?format=dsl
+{"token": 1, "limit": 10}
+```
+
+```http
+200 OK
+X-Everything-Exhausted: true
+
+{42}
+```
+
+`unwrap` demands exactly one value, so it can turn the same query into a single
+object (this one is eager and returns a normal body):
+
+```http
+POST /api/v1/evaluate?format=dsl
+
+unwrap(values(object = literal david, constructor = literal age))
+```
+
+```http
+200 OK
+X-Everything-Kind: object
+
+42
+```
+
+Correct the age by replacing the statement. Removals run before additions, so
+one document suffices:
+
+```http
+POST /api/v1/changeStatements?format=dsl
+
+remove david is age ·· 42
+add david is age ·· 43
+```
+
+## Administrative endpoints
+
+- `GET /api/v1/servingPath` returns the path of the served knowledge base as
+  plain text.
+- `POST /api/v1/validate` returns `application/x-ndjson`: progress events
+  followed by a finished event with the verdict. It is a stream and is
+  **separate** from `changeStatements`; the JSON representation is unchanged.
+- `POST /api/v1/compact` rewrites the knowledge base file.
+- `POST /api/v1/clear` removes every statement.
+
+## See also
+
+- [Agent Text Format](../spec/Agent%20Text%20Format.md) — the normative grammar.
+- [Computation in Agent Text Format](computation.md) — how objects evaluate,
+  translated from [Chapter 3](../public/3%20-%20Computation.md).
+- [Grammar card](grammar.md) — a one-page construct reference.

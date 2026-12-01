@@ -7,7 +7,10 @@
 **Related documents:** [Chapter 1 - Objects](../public/1%20-%20Objects.md),
 [Chapter 2 - Knowledge](../public/2%20-%20Knowledge.md),
 [Chapter 3 - Computation](../public/3%20-%20Computation.md),
-[Agent Text Is Ephemeral](../design/Agent%20Text%20Is%20Ephemeral.md).
+[Agent Text Is Ephemeral](../design/Agent%20Text%20Is%20Ephemeral.md),
+[Using the Knowledge Server](../agent/README.md),
+[Computation in Agent Text Format](../agent/computation.md),
+[Grammar card](../agent/grammar.md).
 
 **Notation.** `%name%` denotes a metavariable: text of the named kind.
 Metavariables never appear in a document.
@@ -162,7 +165,7 @@ date_time = new
 born = new
 david = new
 
-add person is non_constructed_property ·· ($s |-> $v |-> literal true)
+add person is non_constructed_property ·· ($s |-> literal true)
 add born is property_constructor ·· ($s |-> $v |-> has_property(subject = $s, property = literal person))
 
 add david is person
