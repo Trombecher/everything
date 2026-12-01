@@ -82,8 +82,8 @@ For a new node kind, touch these in order. Code paths are relative to
     a new `compute/evaluate/tests/<name>.rs`, `base/tests.rs` for the new
     constraints, plus `compute/lazy/tests.rs` and `compute/capture/tests.rs`
     when relevant.
-13. Docs: `docs/public/3 - Computation.md` and the node sugar table in
-    `docs/design/agent-dsl.md`.
+13. Docs: `docs/public/3 - Computation.md` and the construct tables in
+    `docs/spec/Agent Text Format.md` (§7.2 and §7.3).
 14. Run `cargo fmt`, `cargo test`, and `cargo clippy`.
 
 Let the compiler help: `cargo check` after adding the enum variants points at
@@ -388,12 +388,14 @@ change:
 - Update “Current Limitations” when behaviour is intentionally partial.
 - Check anchor links and cross-references.
 
-### `docs/design/agent-dsl.md`
+### `docs/spec/Agent Text Format.md`
 
-The “Node sugar table” must stay one-to-one with the `Node` enum. Add a row
-with the surface syntax and a short name, and follow the additive-only
-evolution rule: new nodes are new keywords, existing spellings never change
-meaning.
+The construct tables (§7.2, §7.3) and `crates/everything_dsl/src/construct/mod.rs`
+must stay one-to-one with the `Node` enum. Add the construct row, or a sentence
+explaining why the kind has no surface form (a binder-derived reference, a
+runtime-only wrapper). The text format is ephemeral, so a new spelling is added
+rather than versioned; but an existing spelling must keep compiling to the same
+object.
 
 ### Other docs
 
@@ -412,7 +414,7 @@ meaning.
 - **Remove a node kind**: remove every variant and match arm across `Node`,
   `RawNode`, `RawNode` constructor, `NodeKind`, `NodeProperty`, `Task`,
   `LazyObject`, `SetValue`, `LazySet`, and `LazySetItems`; remove its tests,
-  docs section, status table row, and agent-DSL row.
+  docs section, status table row, and Agent Text Format construct row.
 - **Do not delete atom ids.** Old objects may still contain them. Reusing an
   id would silently change the meaning of persisted knowledge.
 - **Check for reinterpretation**: after removing a kind, objects that used it
@@ -494,7 +496,8 @@ cargo test -p everything --lib
 - [ ] Tests cover success, `undefined`, short-circuit, laziness, and capture.
 - [ ] `docs/public/3 - Computation.md` has the section, status row, and
       lazy/limitation notes.
-- [ ] The agent-DSL sugar table has a row for the new kind.
+- [ ] The Agent Text Format construct table has a row for the new kind, or a
+      documented reason it has none.
 - [ ] This skill was updated if any procedure, file, command, convention, or
       scope changed while doing the work.
 - [ ] `cargo fmt`, `cargo test`, and `cargo clippy` pass.

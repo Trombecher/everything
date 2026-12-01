@@ -88,8 +88,9 @@ Everything has no semantic normalization, that is a real cost:
 - `let x = e in b` and `(λx. b) e` become two different objects.
 - Structural equality, queries, deduplication, aliases, and agent-written
   corpora split into two representations.
-- The agent DSL's principle of "sugar tier is pure desugaring; the printer
-  re-recognizes the canonical pattern" is exactly designed to avoid this.
+- The Agent Text Format's rule that `let` is sugar over the call encoding is
+  designed to avoid this: there is one object, and the printer re-sugars the
+  canonical chain.
 - Every layer listed in the node-management skill gets a new case for a
   construct that does not change the meaning of anything.
 
@@ -192,9 +193,9 @@ node_function_self : 0
 ```
 
 inside the binding function, not as a reference to the let binding. This is
-exactly the DSL's "recursion names the function at the definition site" rule.
-Any sugar implementation must perform this rewrite, tracking function nesting
-depth.
+exactly the Agent Text Format's "recursion names the function at the definition
+site" rule. Any sugar implementation must perform this rewrite, tracking function
+nesting depth.
 
 This also shows why a plain let is not the right place to solve recursion: the
 interesting cases are precisely the ones the call encoding cannot see.
@@ -306,14 +307,14 @@ recursion is a product requirement. It is not justified merely to render
 | Semantics | Same as call, unless sharing/recursion is added | Exactly the call semantics |
 | Duplicate encodings | Yes; no normalization in the model | No; one canonical object |
 | Evaluator/capture changes | New kind, task, capture arm, depth rules | None |
-| Docs/tests/DSL surface | New node everywhere | Sugar specification + UI tests |
+| Docs/tests/text surface | New node everywhere | Sugar specification + UI tests |
 | UI implementation | Simple decode, but N-ary binding encoding is awkward | Pattern grouping, chain rebuilding, selection paths |
 | Intent preserved | Explicit in the object | Implicit in names, or an annotation |
 | Self-recursion | Needs a rule anyway | Rewrite to `node_function_self` |
 | Mutual recursion | Only if designed as `letrec` | Not solved; needs encoding or a separate node |
 | Caching | Not automatic; still needs evaluator support | Automatic once arguments are memoized |
 | Structural equality/queries | Two objects for one meaning | One object for one meaning |
-| Agent DSL/corpus | Two canonical spellings | Printer can re-sugar the canonical pattern |
+| Agent Text Format/corpus | Two canonical spellings | Printer re-sugars the canonical pattern |
 
 The UI complexity of option 2 is real, but it is **bounded and testable**: a
 recognizer over `Call(Function, value)` chains, a view that maps rows to edits,
@@ -368,9 +369,9 @@ Concretely:
    node. The annotation is only a hint; the structure is still the truth. This
    is the same philosophy as "annotations are knowledge."
 
-6. Add the same `let` sugar to the DSL spec, with the same desugaring, and let
-   the printer re-sugar canonical beta-redex chains. This keeps desktop, agents,
-   and docs on one notation.
+6. `let` is already in the Agent Text Format spec (§7.2), desugaring to a call of
+   a function value, and the printer re-sugars the canonical chain. Keep
+   desktop, agents, and docs on one notation.
 
 7. If caching matters, implement call-by-need in `Argument`/`FunctionContext`.
    The sugar then benefits automatically. Do not encode cache points as a node

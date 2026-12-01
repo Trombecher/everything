@@ -7,7 +7,7 @@
 **Related documents:** [Chapter 1 - Objects](../public/1%20-%20Objects.md),
 [Chapter 2 - Knowledge](../public/2%20-%20Knowledge.md),
 [Chapter 3 - Computation](../public/3%20-%20Computation.md),
-[Agent DSL design note](../design/agent-dsl.md).
+[Agent Text Is Ephemeral](../design/Agent%20Text%20Is%20Ephemeral.md).
 
 **Notation.** `%name%` denotes a metavariable: text of the named kind.
 Metavariables never appear in a document.
