@@ -1,4 +1,5 @@
 mod change;
+mod format;
 mod iterator;
 mod object;
 mod scalars;
@@ -16,6 +17,7 @@ use everything::{
 use std::str::FromStr;
 
 pub use change::JsonChangeStatementsRequest;
+pub use format::{EXHAUSTED_HEADER, KIND_HEADER, ObjectFormat, TEXT_CONTENT_TYPE, TOKEN_HEADER};
 pub use iterator::{
     JsonEvaluateResponse, JsonIteratorPage, JsonIteratorRequest, JsonIteratorToken,
 };

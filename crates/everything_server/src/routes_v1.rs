@@ -6,25 +6,29 @@ use std::{
 
 use axum::{
     Json,
-    body::Body,
+    body::{Body, Bytes},
     extract::State,
-    http::{StatusCode, header},
-    response::IntoResponse,
+    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use everything::{
     knowledge::Knowledge,
-    model::{Atom, AtomOrComposite, Object},
+    model::{Atom, AtomOrComposite, Composite, CompositeApi, Construction, Object},
 };
+use everything_dsl::{Aliases, parse_knowledge, parse_object, print_object};
+use serde::de::DeserializeOwned;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_stream::{StreamExt, wrappers::UnboundedReceiverStream};
+use ulid::Ulid;
 
 use crate::{
     WebServerState,
     evaluate::Evaluation,
     wire::{
-        JsonChangeStatementsRequest, JsonConstructionValuesRequest, JsonEvaluateResponse,
-        JsonIteratorPage, JsonIteratorRequest, JsonIteratorToken, JsonObject, JsonValidationEvent,
-        JsonValidationResponse,
+        EXHAUSTED_HEADER, JsonChangeStatementsRequest, JsonConstructionValuesRequest,
+        JsonEvaluateResponse, JsonIteratorPage, JsonIteratorRequest, JsonIteratorToken, JsonObject,
+        JsonValidationEvent, JsonValidationResponse, KIND_HEADER, ObjectFormat, TEXT_CONTENT_TYPE,
+        TOKEN_HEADER,
     },
 };
 
@@ -40,28 +44,50 @@ pub async fn serving_knowledge_base_path(
 
 pub async fn properties_of_object(
     State(state): State<Arc<WebServerState>>,
-    Json(json): Json<JsonObject>,
-) -> Result<Json<Vec<JsonObject>>, (StatusCode, String)> {
-    let object = Object::from(json);
+    format: ObjectFormat,
+    body: Bytes,
+) -> Result<Response, (StatusCode, String)> {
+    let knowledge = state.knowledge().await;
+    let aliases = Aliases::with_knowledge(&knowledge);
+    let object = input_object(&body, format, &aliases, &knowledge)?;
     let object = AtomOrComposite::try_from(object).map_err(|_| {
         (
             StatusCode::BAD_REQUEST,
             "cannot query the properties of a construction".to_owned(),
         )
     })?;
-    let knowledge = state.knowledge().await;
-    let properties = knowledge.properties_of(&object).map(From::from).collect();
+    let properties = knowledge.properties_of(&object).collect::<Vec<_>>();
 
-    Ok(Json(properties))
+    Ok(match format {
+        ObjectFormat::Json => Json(
+            properties
+                .into_iter()
+                .map(JsonObject::from)
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+        ObjectFormat::Dsl => text_response(&print_values(&properties, &aliases)),
+    })
 }
 
 pub async fn construction_values_of_object(
     State(state): State<Arc<WebServerState>>,
-    Json(request): Json<JsonConstructionValuesRequest>,
-) -> Result<Json<Vec<JsonObject>>, (StatusCode, String)> {
-    let object = Object::from(request.object);
-    let constructor = Object::from(request.constructor);
+    format: ObjectFormat,
+    body: Bytes,
+) -> Result<Response, (StatusCode, String)> {
     let knowledge = state.knowledge().await;
+    let aliases = Aliases::with_knowledge(&knowledge);
+    let (object, constructor) = match format {
+        ObjectFormat::Json => {
+            let request: JsonConstructionValuesRequest = json_body(&body)?;
+
+            (
+                Object::from(request.object),
+                Object::from(request.constructor),
+            )
+        }
+        ObjectFormat::Dsl => decode_list_pair(input_object(&body, format, &aliases, &knowledge)?)?,
+    };
     let values = knowledge
         .query_construction_values(&object, constructor)
         .ok_or_else(|| {
@@ -70,10 +96,14 @@ pub async fn construction_values_of_object(
                 "cannot query the construction values of a construction".to_owned(),
             )
         })?
-        .map(From::from)
-        .collect();
+        .collect::<Vec<_>>();
 
-    Ok(Json(values))
+    Ok(match format {
+        ObjectFormat::Json => {
+            Json(values.into_iter().map(JsonObject::from).collect::<Vec<_>>()).into_response()
+        }
+        ObjectFormat::Dsl => text_response(&print_values(&values, &aliases)),
+    })
 }
 
 /// Evaluates the given object in the knowledge base and returns the result.
@@ -81,30 +111,61 @@ pub async fn construction_values_of_object(
 /// Objects that are not nodes evaluate to [`everything::model::Atom::UNDEFINED`].
 /// If the result is a lazily computed set, the server stores an iterator for it
 /// and returns a token instead of materializing the whole set.
+///
+/// In DSL mode the result object is the body and its kind is reported in the
+/// [`KIND_HEADER`] header. An iterator has no body; its token is reported in the
+/// [`TOKEN_HEADER`] header.
 pub async fn evaluate_object(
     State(state): State<Arc<WebServerState>>,
-    Json(json): Json<JsonObject>,
-) -> Json<JsonEvaluateResponse> {
-    let object = Object::from(json);
+    format: ObjectFormat,
+    body: Bytes,
+) -> Result<Response, (StatusCode, String)> {
     let knowledge = state.knowledge().await;
+    let aliases = Aliases::with_knowledge(&knowledge);
+    let object = input_object(&body, format, &aliases, &knowledge)?;
 
     let response = match crate::evaluate::evaluate_lazy(&object, &knowledge) {
-        Evaluation::Object(object) => JsonEvaluateResponse::Object {
-            object: object.into(),
+        Evaluation::Object(object) => match format {
+            ObjectFormat::Json => Json(JsonEvaluateResponse::Object {
+                object: object.into(),
+            })
+            .into_response(),
+            ObjectFormat::Dsl => dsl_response(
+                &[(KIND_HEADER, "object".to_owned())],
+                print_object(&object, &aliases),
+            ),
         },
-        Evaluation::Iterator(iterator) => JsonEvaluateResponse::Iterator {
-            token: state.insert_lazy_iterator(iterator).await,
-        },
+        Evaluation::Iterator(iterator) => {
+            let token = state.insert_lazy_iterator(iterator).await;
+            match format {
+                ObjectFormat::Json => {
+                    Json(JsonEvaluateResponse::Iterator { token }).into_response()
+                }
+                ObjectFormat::Dsl => dsl_response(
+                    &[
+                        (KIND_HEADER, "iterator".to_owned()),
+                        (TOKEN_HEADER, token.to_string()),
+                    ],
+                    String::new(),
+                ),
+            }
+        }
     };
 
-    Json(response)
+    Ok(response)
 }
 
 /// Returns the next page of a lazy set iterator.
+///
+/// The request body is JSON in both formats because it carries no object data.
+/// In DSL mode the values are the body and [`EXHAUSTED_HEADER`] reports whether
+/// the iterator has no more values.
 pub async fn iterator_values(
     State(state): State<Arc<WebServerState>>,
-    Json(request): Json<JsonIteratorRequest>,
-) -> Result<Json<JsonIteratorPage>, (StatusCode, String)> {
+    format: ObjectFormat,
+    body: Bytes,
+) -> Result<Response, (StatusCode, String)> {
+    let request: JsonIteratorRequest = json_body(&body)?;
     let page = state
         .next_lazy_iterator_page(request.token, request.skip, request.limit)
         .await
@@ -115,10 +176,25 @@ pub async fn iterator_values(
             )
         })?;
 
-    Ok(Json(JsonIteratorPage {
-        objects: page.objects.into_iter().map(From::from).collect(),
-        exhausted: page.exhausted,
-    }))
+    Ok(match format {
+        ObjectFormat::Json => Json(JsonIteratorPage {
+            objects: page.objects.into_iter().map(From::from).collect(),
+            exhausted: page.exhausted,
+        })
+        .into_response(),
+        ObjectFormat::Dsl => {
+            let knowledge = state.knowledge().await;
+            let aliases = Aliases::with_knowledge(&knowledge);
+
+            dsl_response(
+                &[(
+                    EXHAUSTED_HEADER,
+                    if page.exhausted { "true" } else { "false" }.to_owned(),
+                )],
+                print_values(&page.objects, &aliases),
+            )
+        }
+    })
 }
 
 /// Deletes a lazy set iterator.
@@ -149,19 +225,185 @@ pub async fn known_atoms(State(state): State<Arc<WebServerState>>) -> Json<Vec<S
 ///
 /// Removals are applied before additions, so an object that occurs in both
 /// lists remains a value of the atom. This also makes the request idempotent.
+///
+/// In DSL mode the body is a knowledge document: one or more `add` and `remove`
+/// lines (§6 of the Agent Text Format). Because every line names its atom, one
+/// request may change several atoms, and the whole document is stored in one
+/// batch.
 pub async fn change_statements(
     State(state): State<Arc<WebServerState>>,
-    Json(request): Json<JsonChangeStatementsRequest>,
+    format: ObjectFormat,
+    body: Bytes,
 ) -> Result<StatusCode, (StatusCode, String)> {
-    let add = request.add.into_iter().map(Object::from).collect();
-    let remove = request.remove.into_iter().map(Object::from).collect();
+    match format {
+        ObjectFormat::Json => {
+            let request: JsonChangeStatementsRequest = json_body(&body)?;
+            let add = request.add.into_iter().map(Object::from).collect();
+            let remove = request.remove.into_iter().map(Object::from).collect();
 
-    state
-        .change_statements(Atom(request.atom.0), add, remove)
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+            state
+                .change_statements(Atom(request.atom.0), add, remove)
+                .await
+                .map_err(internal_error)?;
+        }
+        ObjectFormat::Dsl => {
+            let knowledge = state.knowledge().await;
+            let aliases = Aliases::with_knowledge(&knowledge);
+            let source = text_body(&body)?;
+            let document =
+                parse_knowledge(source, &aliases, &knowledge, || Atom(Ulid::generate().0))
+                    .map_err(|error| dsl_error(source, &error))?;
+
+            state
+                .apply_knowledge_document(&document)
+                .await
+                .map_err(internal_error)?;
+        }
+    }
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Returns the object denoted by a request body.
+///
+/// In JSON mode the body is a [`JsonObject`]; in DSL mode it is one object
+/// document.
+fn input_object(
+    body: &[u8],
+    format: ObjectFormat,
+    aliases: &Aliases,
+    knowledge: &Knowledge,
+) -> Result<Object, (StatusCode, String)> {
+    match format {
+        ObjectFormat::Json => Ok(Object::from(json_body::<JsonObject>(body)?)),
+        ObjectFormat::Dsl => {
+            let source = text_body(body)?;
+
+            parse_object(source, aliases, knowledge).map_err(|error| dsl_error(source, &error))
+        }
+    }
+}
+
+fn json_body<T: DeserializeOwned>(body: &[u8]) -> Result<T, (StatusCode, String)> {
+    serde_json::from_slice(body).map_err(|error| {
+        (
+            StatusCode::BAD_REQUEST,
+            format!("invalid JSON body: {error}"),
+        )
+    })
+}
+
+fn text_body(body: &[u8]) -> Result<&str, (StatusCode, String)> {
+    std::str::from_utf8(body).map_err(|error| {
+        (
+            StatusCode::BAD_REQUEST,
+            format!("the body is not UTF-8: {error}"),
+        )
+    })
+}
+
+/// Renders a compilation error in the source it came from.
+fn dsl_error(source: &str, error: &everything_dsl::Error) -> (StatusCode, String) {
+    let line = source
+        .lines()
+        .nth(error.position.line.saturating_sub(1))
+        .unwrap_or_default();
+    let caret = format!("{}^", " ".repeat(error.position.column.saturating_sub(1)));
+
+    (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        format!("{error}\n{line}\n{caret}"),
+    )
+}
+
+/// Decodes the two-element list that carries a pair of objects in DSL mode.
+fn decode_list_pair(object: Object) -> Result<(Object, Object), (StatusCode, String)> {
+    let items = list_items(object).ok_or_else(|| {
+        (
+            StatusCode::BAD_REQUEST,
+            "expected a two-element list `[object, constructor]`".to_owned(),
+        )
+    })?;
+
+    match items.as_slice() {
+        [object, constructor] => Ok((object.clone(), constructor.clone())),
+        _ => Err((
+            StatusCode::BAD_REQUEST,
+            "expected a two-element list `[object, constructor]`".to_owned(),
+        )),
+    }
+}
+
+/// Reads a list as its items, or returns `None` if `object` is not a list.
+fn list_items(mut object: Object) -> Option<Vec<Object>> {
+    let mut items = Vec::new();
+
+    loop {
+        let Object::Composite(composite) = object else {
+            return None;
+        };
+        let mut item = None;
+        let mut tail = None;
+
+        for member in composite {
+            let Object::Construction(Construction { constructor, value }) = member else {
+                return None;
+            };
+
+            match constructor.as_ref() {
+                Object::Atom(atom) if *atom == Atom::LIST_ITEM && item.is_none() => {
+                    item = Some(*value);
+                }
+                Object::Atom(atom) if *atom == Atom::LIST_TAIL && tail.is_none() => {
+                    tail = Some(*value);
+                }
+                _ => return None,
+            }
+        }
+
+        items.push(item?);
+        let tail = tail?;
+
+        if matches!(&tail, Object::Composite(composite) if composite.size() == 0) {
+            return Some(items);
+        }
+
+        object = tail;
+    }
+}
+
+/// Prints a collection of values as a canonical set.
+fn print_values(values: &[Object], aliases: &Aliases) -> String {
+    print_object(
+        &Object::Composite(Composite::from_set_items(values)),
+        aliases,
+    )
+}
+
+fn text_response(body: &str) -> Response {
+    ([(header::CONTENT_TYPE, TEXT_CONTENT_TYPE)], body.to_owned()).into_response()
+}
+
+fn dsl_response(headers: &[(&'static str, String)], body: String) -> Response {
+    let mut map = HeaderMap::new();
+
+    map.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(TEXT_CONTENT_TYPE),
+    );
+
+    for (name, value) in headers {
+        map.insert(
+            HeaderName::from_static(name),
+            HeaderValue::from_str(value).expect("a header value is valid"),
+        );
+    }
+
+    (map, body).into_response()
+}
+
+fn internal_error(error: impl std::fmt::Display) -> (StatusCode, String) {
+    (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
 }
 
 /// Validates the complete knowledge and streams every diagnostic detail of

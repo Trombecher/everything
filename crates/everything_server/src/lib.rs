@@ -11,7 +11,12 @@ mod wire;
 pub use base_knowledge::BaseKnowledge;
 pub use wire::JsonObject;
 
-use std::{collections::BTreeSet, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    net::SocketAddr,
+    path::PathBuf,
+    sync::Arc,
+};
 
 use axum::{
     Router,
@@ -117,6 +122,63 @@ impl WebServerState {
             changes.push(StatementChange::Remove(statement));
         }
         for statement in &adds {
+            changes.push(StatementChange::Add(statement));
+        }
+
+        persistant_knowledge.store(changes.into_iter())
+    }
+
+    /// Applies a compiled knowledge document in one batch.
+    ///
+    /// Removals are applied before additions, and both are reduced to the
+    /// statements that actually change the knowledge, so applying the same
+    /// document twice is a no-op. All statements are stored in one write.
+    pub async fn apply_knowledge_document(
+        &self,
+        document: &everything_dsl::KnowledgeDocument,
+    ) -> Result<(), everything_db::Error> {
+        let mut persistant_knowledge = self.persistant_knowledge.lock().await;
+
+        // Group the changes by atom so that the canonicalization and the
+        // no-op detection of `pending_statement_changes` apply per subject.
+        let mut by_atom: BTreeMap<Atom, (Vec<Object>, Vec<Object>)> = BTreeMap::new();
+
+        for statement in &document.removals {
+            by_atom
+                .entry(statement.atom)
+                .or_default()
+                .1
+                .push(statement.object.clone());
+        }
+
+        for statement in &document.additions {
+            by_atom
+                .entry(statement.atom)
+                .or_default()
+                .0
+                .push(statement.object.clone());
+        }
+
+        let mut additions = Vec::new();
+        let mut removals = Vec::new();
+
+        for (atom, (add, remove)) in by_atom {
+            let current = persistant_knowledge.knowledge().properties_of_atom(&atom);
+            let (adds, removes) = pending_statement_changes(atom, add, remove, &current);
+
+            additions.extend(adds);
+            removals.extend(removes);
+        }
+
+        if additions.is_empty() && removals.is_empty() {
+            return Ok(());
+        }
+
+        let mut changes = Vec::with_capacity(additions.len() + removals.len());
+        for statement in &removals {
+            changes.push(StatementChange::Remove(statement));
+        }
+        for statement in &additions {
             changes.push(StatementChange::Add(statement));
         }
 

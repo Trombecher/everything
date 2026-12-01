@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 
-use everything::model::{Atom, Object};
+use everything::{
+    knowledge::Knowledge,
+    model::{Atom, Composite, Construction, Object},
+};
 
 use crate::{construct::is_valid_alias_name, error::InvalidAliasName};
 
@@ -38,6 +41,36 @@ impl Aliases {
         }
 
         aliases
+    }
+
+    /// Creates an alias table from every built-in atom name and every valid
+    /// `name` statement of `knowledge`.
+    ///
+    /// Names are labels, not identity: an atom may have several names, built-in
+    /// names are reserved, and a name that is not a valid alias is skipped. When
+    /// several atoms claim the same name, the last one in iteration order wins.
+    #[must_use]
+    pub fn with_knowledge(knowledge: &Knowledge) -> Self {
+        let mut aliases = Self::with_known_atoms();
+        aliases.add_names(knowledge);
+
+        aliases
+    }
+
+    /// Adds the valid `name` statements of `knowledge` to this table.
+    ///
+    /// Statements that are not of the form `name ·· %text%` and names that are
+    /// not valid aliases are ignored.
+    pub fn add_names(&mut self, knowledge: &Knowledge) {
+        for atom in knowledge.clone().known_atoms() {
+            for property in knowledge.properties_of_atom(&atom) {
+                let Some(name) = name_of(&property) else {
+                    continue;
+                };
+
+                let _ = self.insert(name.to_owned(), atom.into());
+            }
+        }
     }
 
     /// Inserts `name` as an alias for `object`.
@@ -88,5 +121,21 @@ impl Aliases {
     #[must_use]
     pub fn len(&self) -> usize {
         self.map.len()
+    }
+}
+
+/// Returns the name of a `name ·· %text%` statement, if it is one.
+fn name_of(object: &Object) -> Option<&str> {
+    let Object::Construction(Construction { constructor, value }) = object else {
+        return None;
+    };
+
+    if !matches!(constructor.as_ref(), Object::Atom(Atom::NAME)) {
+        return None;
+    }
+
+    match value.as_ref() {
+        Object::Composite(Composite::Text(text)) => Some(text.as_str()),
+        _ => None,
     }
 }
