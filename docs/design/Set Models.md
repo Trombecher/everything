@@ -94,7 +94,7 @@ The earlier idea of using large angle brackets for object sets was adopted in th
 
 Set operations act on items, so they do not directly cover the properties of a composite, which are not `contains` properties. Rather than adding a parallel union, intersection, map, and filter family for composites, the model reuses the set algebra through two conversion nodes: _properties of_ turns an object's properties into set items, and _composite from set_ rebuilds a composite from set items. A property-level operation is then a set operation followed by one conversion.
 
-The conversion node is also the validation boundary. Canonical set results are valid by construction; turning arbitrary set items back into members is the one place that may create a composite whose members do not satisfy its property constraints. Keeping that decision in one node avoids duplicating a future runtime validation rule across every composite operation.
+The conversion node is also a validation boundary. Canonical set results are valid whenever their items are; turning arbitrary set items back into members may create a composite whose members do not satisfy its property constraints. Runtime validation checks this boundary, as well as other nodes that materialise objects, and returns `invalid_object` when the new object is invalid. Keeping property-level conversion in one node still avoids duplicating the set-operation family.
 
 ## Implementation Notes
 

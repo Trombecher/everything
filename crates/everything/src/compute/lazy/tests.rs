@@ -1,6 +1,7 @@
 use num_bigint::BigInt;
 
 use crate::{
+    base::BASE,
     knowledge::{Knowledge, Properties, Statement},
     model::{Atom, AtomOrComposite, Composite, Construction, Object},
 };
@@ -375,9 +376,7 @@ fn into_items_of_intersection_yields_only_items_of_both_sets() {
     };
 
     assert_eq!(
-        intersection
-            .into_items(&Knowledge::empty())
-            .collect::<Vec<_>>(),
+        intersection.into_items(&BASE).collect::<Vec<_>>(),
         vec![integer(2)]
     );
 }
@@ -390,9 +389,7 @@ fn into_items_of_difference_excludes_items_of_the_other_set() {
     };
 
     assert_eq!(
-        difference
-            .into_items(&Knowledge::empty())
-            .collect::<Vec<_>>(),
+        difference.into_items(&BASE).collect::<Vec<_>>(),
         vec![integer(1), integer(3)]
     );
 }
@@ -438,7 +435,7 @@ fn item_count_of_map_counts_distinct_items() {
         mapper_function: mapper,
     };
 
-    assert_eq!(map.item_count(&Knowledge::empty()), 1);
+    assert_eq!(map.item_count(&BASE), 1);
 }
 
 #[test]
@@ -450,10 +447,7 @@ fn into_items_of_map_deduplicates() {
         mapper_function: mapper,
     };
 
-    assert_eq!(
-        map.into_items(&Knowledge::empty()).collect::<Vec<_>>(),
-        vec![integer(1)]
-    );
+    assert_eq!(map.into_items(&BASE).collect::<Vec<_>>(), vec![integer(1)]);
 }
 
 #[test]
@@ -471,7 +465,7 @@ fn item_count_of_filter_counts_distinct_retained_items() {
         filter_function: predicate,
     };
 
-    assert_eq!(filter.item_count(&Knowledge::empty()), 1);
+    assert_eq!(filter.item_count(&BASE), 1);
 }
 
 #[test]
@@ -493,15 +487,11 @@ fn into_items_of_intersection_and_difference_deduplicate() {
     };
 
     assert_eq!(
-        intersection
-            .into_items(&Knowledge::empty())
-            .collect::<Vec<_>>(),
+        intersection.into_items(&BASE).collect::<Vec<_>>(),
         vec![integer(1)]
     );
     assert_eq!(
-        difference
-            .into_items(&Knowledge::empty())
-            .collect::<Vec<_>>(),
+        difference.into_items(&BASE).collect::<Vec<_>>(),
         vec![integer(1)]
     );
 }

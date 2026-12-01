@@ -40,7 +40,14 @@ fn source_with_captured_properties(
 
     let source_composite = match source {
         Object::Composite(set) => set.clone(),
-        Object::Atom(_) => source_composite(source, knowledge),
+        // An atom-defined function is reduced to its minimal closure. Expanding
+        // the atom's statements here would re-add properties that are not part
+        // of the closure and could make it invalid. Other atom-defined nodes
+        // keep their annotations.
+        Object::Atom(_) => match original {
+            Node::Function { object, .. } => (**object).clone(),
+            _ => source_composite(source, knowledge),
+        },
         Object::Construction(_) => return Object::Composite(captured_composite),
     };
 

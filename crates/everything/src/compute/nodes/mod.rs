@@ -272,6 +272,25 @@ pub(crate) fn source_composite(object: &Object, knowledge: &Knowledge) -> Compos
     }
 }
 
+/// Materialises the source object of a function so that its properties can be
+/// transformed.
+///
+/// Composite-defined functions retain all of their members. An atom-defined
+/// function is reduced to a minimal closure that only records the defining atom
+/// as `function_origin`; copying the atom's other statements would make
+/// unrelated constraints part of the function value and would lose the
+/// distinction between two atoms with identical bodies.
+fn function_source_composite(object: &Object, knowledge: &Knowledge) -> Composite {
+    match object {
+        Object::Atom(atom) => {
+            Composite::from([
+                Construction::new(Atom::FUNCTION_ORIGIN.into(), Object::Atom(*atom)).into(),
+            ])
+        }
+        _ => source_composite(object, knowledge),
+    }
+}
+
 fn function_object(object: &Composite, body: &Node) -> Object {
     let mut values = object
         .clone()
@@ -323,7 +342,7 @@ impl Node {
         let node = match raw {
             RawNode::Function { body } => Self::Function {
                 body: child!(NodeProperty::Function, &body),
-                object: Arc::new(source_composite(object, knowledge)),
+                object: Arc::new(function_source_composite(object, knowledge)),
             },
             RawNode::Literal(object) => Self::Literal(object),
             RawNode::And { first, second } => Self::And {

@@ -7,6 +7,7 @@ mod nodes;
 pub mod operations;
 
 pub use capture::*;
+pub(crate) use evaluate::evaluate_stratified;
 pub use evaluate::*;
 pub use lazy::*;
 pub(crate) use nodes::RawNode;

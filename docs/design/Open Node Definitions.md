@@ -22,7 +22,7 @@ An object is a valid node iff:
 - every child position itself parses as a node; and
 - any other property is ignored, provided it does not use the reserved `node_*` namespace.
 
-The additional properties are still part of the object. Parsing a node retains its source object, so converting the node back to an object reproduces the annotations exactly. Capture likewise preserves annotations and unknown properties on function bodies and nested nodes.
+The additional properties are still part of the object. Parsing a node retains its source object, so converting the node back to an object reproduces the annotations exactly. Capture likewise preserves annotations and unknown properties on function bodies and nested nodes. The top-level properties of an atom-defined function are the exception described below: they stay on the defining atom rather than being copied into its evaluated closure.
 
 For example, this is an add node:
 
@@ -111,9 +111,11 @@ Everything already has an open set model: a set may carry arbitrary non-`contain
 
 Making nodes closed would give them a different, stricter notion of objecthood than the rest of the model. It would also make atom-defined nodes fragile, because any new statement about the atom could invalidate the node. Openness keeps node recognition stable as knowledge grows.
 
-### Metadata Survives Evaluation
+### Metadata Survives Capture
 
-The implementation preserves annotations through parsing, function evaluation, capture, and round-tripping. A function object keeps all non-body properties, and nested nodes keep their unknown properties when a closure is captured. This means metadata attached to source code remains attached to the code that actually runs and to function values that escape their defining call. A closed model would either lose that metadata or require a parallel representation.
+The implementation preserves annotations through parsing, capture, and round-tripping. Nested nodes keep their unknown properties when a closure is captured, and a composite-defined function keeps its non-body properties when it is evaluated. Metadata attached to a composite program therefore remains attached to the function value that runs and to function values that escape their defining call.
+
+Atom-defined functions use a different boundary between entity metadata and runtime values. Their annotations remain statements about the defining atom; they are not copied into the evaluated closure. The closure contains the captured body and `function_origin ·· %a%`, so the metadata remains reachable through `%a%` in the knowledge. This avoids rerunning atom-specific property constraints with a composite closure as their subject and distinguishes closures produced by different defining atoms. A closed model is not needed to provide this separation.
 
 ## The Cost Of Openness
 

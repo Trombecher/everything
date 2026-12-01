@@ -146,7 +146,7 @@ byte       := 0x[0-9a-fA-F]{2}        one byte
 
 Characters use the documentation's `'A'` spelling. The quotation form is therefore `quote(e)` rather than a `'e` prefix: a bare `'` is already taken by character literals, and context-sensitive disambiguation would break the LL(1)-ish goal.
 
-Keywords and built-in node-form names are reserved and may not be aliases: `new prop ctor def is let in λ if then else and or xor not true false undefined quote set composite`. The names of built-in atoms (`zero`, `list_item`, …) and the short node names (`map`, `count`, …) are reserved as well, because they resolve to fixed atoms or node forms.
+Keywords and built-in node-form names are reserved and may not be aliases: `new prop ctor def is let in λ if then else and or xor not true false undefined invalid_object quote set composite`. The names of built-in atoms (`zero`, `list_item`, …) and the short node names (`map`, `count`, …) are reserved as well, because they resolve to fixed atoms or node forms.
 
 ### Statements (one per line)
 
@@ -164,7 +164,7 @@ Desugaring:
 - `new a` creates a fresh atom (a ULID from `generate_ulids` is the recommended id source) and registers the alias.
 - `prop a = f` is `new a` plus `a is non_constructed_property ·· <f>`, where `<f>` is the whole constraint function object.
 - `ctor a = f` is `new a` plus `a is property_constructor ·· <f>`, again with the whole constraint function object.
-- `def a = f` is `new a` plus `a is node_function ·· <body of f>`, where `f` is a lambda. The atom itself becomes the function, so its `node_function` value is the lambda's *body*, not the function object. The name `a` is in scope in the body as a self-reference. Node recognition consults the knowledge for `node_function`, and `BASE` declares it as a property constructor whose value must be a node.
+- `def a = f` is `new a` plus `a is node_function ·· <body of f>`, where `f` is a lambda. The atom itself becomes the function, so its `node_function` value is the lambda's *body*, not the function object. The name `a` is in scope in the body as a self-reference. Node recognition consults the knowledge for `node_function`, and `BASE` declares it as a property constructor whose value must be a node. Evaluating `a` produces a minimal closure with `function_origin ·· a`; other statements about `a`, including annotations, remain on the atom and are not copied into that closure.
 - `a is e` is the plain statement with `e`'s object. A statement is a data position: the expression is elaborated with `into_object()` and is not wrapped in a literal node.
 - `a is name ·· "..."` registers an alias in the named profile. Only atoms can be subjects.
 - When the named profile is attached, a binder may also record its parameter names as `parameter_name` annotations on the function object that binds them. Evaluation ignores these annotations, and the printer still uses canonical positional names.
@@ -188,7 +188,7 @@ mul_expr   := app_expr { "*" app_expr }
 app_expr   := postfix [ app_expr ]           NewConstruction node, right-assoc
 postfix    := primary { "(" expr ")" | "." alias }   call, property lookup
 primary    := alias | atom | integer | character | text | byte
-            | "true" | "false" | "undefined"
+            | "true" | "false" | "undefined" | "invalid_object"
             | "{" [ expr { "," expr } ] "}"   canonical set data
             | "[" [ expr { "," expr } ] "]"   list data
             | "⟨" [ expr { "," expr } ] "⟩"   composite data
@@ -218,7 +218,7 @@ These forms denote objects. In a child position they are wrapped in `quote`: an 
 | `"text"`                     | text                                        |
 | `'A'`                        | character                                   |
 | `0xA5`                       | byte                                        |
-| `true` / `false` / `undefined` | atoms                                     |
+| `true` / `false` / `undefined` / `invalid_object` | atoms                |
 
 Data literals contain data. When an item must be computed, use the corresponding New* node instead: `set(e1, e2)` for a set, `composite(e1, e2)` for a composite, `c v` for a construction.
 

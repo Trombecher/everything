@@ -35,6 +35,13 @@ fn accepts_only_text() -> Object {
     RawNode::function(RawNode::function(RawNode::is_text(RawNode::parameter(0)))).into_object()
 }
 
+/// Returns a constraint that accepts every subject and requires the value to
+/// be an atom.
+fn accepts_only_atoms() -> Object {
+    // node_function ·· ⟨node_function ·· ⟨node_is_atom ·· ⟨node_parameter ·· 0⟩⟩⟩
+    RawNode::function(RawNode::function(RawNode::is_atom(RawNode::parameter(0)))).into_object()
+}
+
 /// Returns the value expression `is_integer(%v%)`.
 fn is_integer_value() -> RawNode {
     RawNode::is_integer(RawNode::parameter(0))
@@ -213,6 +220,10 @@ pub static BASE: LazyLock<Knowledge> = LazyLock::new(|| {
     ] {
         declare_property_constructor(&mut base, atom, any_value.clone());
     }
+
+    // Function closures remember the atom that defined them. The property may
+    // occur on any subject, but its value must be an atom.
+    declare_property_constructor(&mut base, Atom::FUNCTION_ORIGIN, accepts_only_atoms());
 
     // Integers have a non-negative successor value and a non-positive
     // predecessor value.

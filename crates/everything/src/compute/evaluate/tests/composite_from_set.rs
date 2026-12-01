@@ -1,25 +1,57 @@
 use crate::{
     base::BASE,
-    knowledge::Statement,
+    knowledge::{Knowledge, Statement},
     model::{Atom, Composite, Construction, Object},
 };
 
 use super::common::*;
 use crate::compute::*;
 
+const PROPERTY: Atom = Atom(1);
+
+fn property(value: impl Into<Object>) -> Object {
+    Construction::new(PROPERTY.into(), value.into()).into()
+}
+
+fn accept_everything() -> Object {
+    Node::function(Node::function(Node::Literal(Atom::TRUE.into()))).into_object()
+}
+
+fn knowledge() -> Knowledge {
+    let mut knowledge = BASE.clone();
+    knowledge.add_statement(Statement {
+        atom: PROPERTY,
+        object: Construction::new(Atom::PROPERTY_CONSTRUCTOR.into(), accept_everything()).into(),
+    });
+
+    knowledge
+}
+
 fn composite_from_set(set: Node) -> Node {
     Node::CompositeFromSet(set.into())
 }
 
 fn evaluate_composite_from_set(set: Node) -> Object {
-    evaluate(&composite_from_set(set), &BASE).into_object(&BASE)
+    let knowledge = knowledge();
+
+    evaluate(&composite_from_set(set), &knowledge).into_object(&knowledge)
+}
+
+fn property_node(value: Node) -> Node {
+    Node::NewConstruction {
+        constructor: Node::Literal(PROPERTY.into()).into(),
+        value: value.into(),
+    }
 }
 
 #[test]
 fn composite_from_set_builds_a_composite_from_items() {
     assert_eq!(
-        evaluate_composite_from_set(Node::Literal(set_of([integer(1), integer(2)]))),
-        composite_of([integer(1), integer(2)])
+        evaluate_composite_from_set(Node::Literal(set_of([
+            property(integer(1)),
+            property(integer(2)),
+        ]))),
+        composite_of([property(integer(1)), property(integer(2))])
     );
 }
 
@@ -44,39 +76,42 @@ fn composite_from_set_rejects_a_construction() {
 #[test]
 fn undefined_items_become_members() {
     assert_eq!(
-        evaluate_composite_from_set(Node::Literal(set_of([integer(1), Atom::UNDEFINED.into()]))),
-        composite_of([integer(1), Atom::UNDEFINED.into()])
+        evaluate_composite_from_set(Node::Literal(set_of([
+            property(integer(1)),
+            property(Atom::UNDEFINED),
+        ]))),
+        composite_of([property(integer(1)), property(Atom::UNDEFINED)])
     );
 }
 
 #[test]
 fn duplicate_items_are_merged() {
     let items = [
-        Node::Literal(integer(1)),
-        Node::Add {
+        Node::Literal(property(integer(1))),
+        property_node(Node::Add {
             first: Node::Literal(integer(0)).into(),
             second: Node::Literal(integer(1)).into(),
-        },
+        }),
     ];
 
     assert_eq!(
         evaluate_composite_from_set(Node::NewSet {
             items: items.into_iter().map(Into::into).collect(),
         }),
-        composite_of([integer(1)])
+        composite_of([property(integer(1))])
     );
 }
 
 #[test]
 fn deferred_sets_are_materialized() {
     let union = Node::SetUnion {
-        first: Node::Literal(set_of([integer(1)])).into(),
-        second: Node::Literal(set_of([integer(2)])).into(),
+        first: Node::Literal(set_of([property(integer(1))])).into(),
+        second: Node::Literal(set_of([property(integer(2))])).into(),
     };
 
     assert_eq!(
         evaluate_composite_from_set(union),
-        composite_of([integer(1), integer(2)])
+        composite_of([property(integer(1)), property(integer(2))])
     );
 }
 
@@ -84,28 +119,35 @@ fn deferred_sets_are_materialized() {
 fn composite_from_set_of_properties_of_is_the_original_composite() {
     let contains = Construction::new(Atom::CONTAINS.into(), integer(2)).into();
 
-    let composite = composite_of([integer(1), contains, Atom(42).into()]);
+    let composite = composite_of([property(integer(1)), contains, property(Atom(42))]);
 
     let node = composite_from_set(Node::PropertiesOf(Node::Literal(composite.clone()).into()));
 
-    assert_eq!(evaluate(&node, &BASE).into_object(&BASE), composite);
+    let knowledge = knowledge();
+
+    assert_eq!(
+        evaluate(&node, &knowledge).into_object(&knowledge),
+        composite
+    );
 }
 
 #[test]
 fn properties_of_composite_from_set_is_the_original_set() {
-    let set = set_of([integer(1), Atom(42).into()]);
+    let set = set_of([property(integer(1)), property(Atom(42))]);
 
     let node = Node::PropertiesOf(composite_from_set(Node::Literal(set.clone())).into());
 
-    assert_eq!(evaluate(&node, &BASE).into_object(&BASE), set);
+    let knowledge = knowledge();
+
+    assert_eq!(evaluate(&node, &knowledge).into_object(&knowledge), set);
 }
 
 #[test]
 fn composite_from_set_uses_the_items_of_an_atom() {
     let atom = Atom(4242);
-    let item = integer(7);
+    let item = property(integer(7));
 
-    let mut knowledge = BASE.clone();
+    let mut knowledge = knowledge();
     knowledge.add_statement(Statement {
         atom,
         object: Construction::new(Atom::CONTAINS.into(), item.clone()).into(),
@@ -121,31 +163,37 @@ fn composite_from_set_uses_the_items_of_an_atom() {
 #[test]
 fn composite_from_set_of_a_deferred_properties_of_canonicalizes_the_set() {
     let deferred = Node::SetUnion {
-        first: Node::Literal(set_of([integer(1)])).into(),
-        second: Node::Literal(set_of([integer(2)])).into(),
+        first: Node::Literal(set_of([property(integer(1))])).into(),
+        second: Node::Literal(set_of([property(integer(2))])).into(),
     };
 
     // `properties_of` of a deferred set yields the `contains` constructions
     // that encode its items, so the reverse node rebuilds the canonical set.
     let node = composite_from_set(Node::PropertiesOf(deferred.into()));
 
+    let knowledge = knowledge();
+
     assert_eq!(
-        evaluate(&node, &BASE).into_object(&BASE),
-        set_of([integer(1), integer(2)])
+        evaluate(&node, &knowledge).into_object(&knowledge),
+        set_of([property(integer(1)), property(integer(2))])
     );
 }
 
 #[test]
 fn the_result_is_not_a_canonical_set() {
+    let knowledge = knowledge();
     let result = evaluate(
-        &composite_from_set(Node::Literal(set_of([integer(1), integer(2)]))),
-        &BASE,
+        &composite_from_set(Node::Literal(set_of([
+            property(integer(1)),
+            property(integer(2)),
+        ]))),
+        &knowledge,
     );
 
-    assert_eq!(set(&result).item_count(&BASE), 0);
+    assert_eq!(set(&result).item_count(&knowledge), 0);
     assert_eq!(
-        result.into_object(&BASE),
-        composite_of([integer(1), integer(2)])
+        result.into_object(&knowledge),
+        composite_of([property(integer(1)), property(integer(2))])
     );
 }
 
@@ -153,11 +201,11 @@ fn the_result_is_not_a_canonical_set() {
 fn composite_from_set_evaluates_in_the_evaluation_context() {
     let body = composite_from_set(Node::NewSet {
         items: [
-            Node::Parameter { depth: 0 },
-            Node::Add {
+            property_node(Node::Parameter { depth: 0 }),
+            property_node(Node::Add {
                 first: Node::Parameter { depth: 0 }.into(),
                 second: Node::Literal(integer(1)).into(),
-            },
+            }),
         ]
         .into_iter()
         .map(Into::into)
@@ -169,9 +217,11 @@ fn composite_from_set_evaluates_in_the_evaluation_context() {
         with: Node::Literal(integer(5)).into(),
     };
 
+    let knowledge = knowledge();
+
     assert_eq!(
-        evaluate(&node, &BASE).into_object(&BASE),
-        composite_of([integer(5), integer(6)])
+        evaluate(&node, &knowledge).into_object(&knowledge),
+        composite_of([property(integer(5)), property(integer(6))])
     );
 }
 
@@ -182,7 +232,10 @@ fn composite_from_set_captures_the_evaluation_context() {
     let escaped_function = Node::function(Node::Parameter { depth: 1 });
 
     let outer_function = Node::function(composite_from_set(Node::NewSet {
-        items: [escaped_function].into_iter().map(Into::into).collect(),
+        items: [property_node(escaped_function)]
+            .into_iter()
+            .map(Into::into)
+            .collect(),
     }));
 
     let node = Node::Call {
@@ -190,8 +243,20 @@ fn composite_from_set_captures_the_evaluation_context() {
         with: Node::Literal(integer(5)).into(),
     };
 
+    let knowledge = knowledge();
+
     assert_eq!(
-        evaluate(&node, &BASE).into_object(&BASE),
-        composite_of([Node::function(Node::Literal(integer(5))).into_object()])
+        evaluate(&node, &knowledge).into_object(&knowledge),
+        composite_of([property(
+            Node::function(Node::Literal(integer(5))).into_object()
+        )])
+    );
+}
+
+#[test]
+fn invalid_composite_from_set_returns_invalid_object() {
+    assert_eq!(
+        evaluate_composite_from_set(Node::Literal(set_of([integer(1)]))),
+        Atom::INVALID_OBJECT.into()
     );
 }

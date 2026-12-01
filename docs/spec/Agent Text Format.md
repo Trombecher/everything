@@ -80,7 +80,8 @@ does not.
   `if`, `then`, `else`, `literal`, `build`, `and`, `or`, `xor`, `not`, `union`,
   `intersection`, `difference`, the names of all language constructs (§7.2), and
   every built-in atom name (`zero`, `node_function`, `true`, `false`, `undefined`,
-  …). `true`, `false`, and `undefined` are the built-in atoms of the same name.
+  `invalid_object`, …). `true`, `false`, `undefined`, and `invalid_object` are
+  built-in atoms of the same names.
 
 ## 4. Aliases
 
@@ -510,6 +511,9 @@ re-litigated by accident.
 
   `add double is node_function ·· ($x |-> $x + $x)` is the different object
   "function returning a function", and it is written that way on purpose.
+  Evaluating `double` produces a closure containing its captured body and
+  `function_origin ·· double`; the `parameter_name` statement remains on the
+  defining atom and is not copied into the closure.
 - **No property-access sugar.** `values(object = literal p, constructor = literal born)`
   is explicit about returning a set, and `unwrap` is explicit about demanding
   one value. Hiding the difference behind `.p` is how multi-valued properties

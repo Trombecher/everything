@@ -14,6 +14,57 @@ use crate::{
 };
 
 const UNDEFINED: LazyObject = LazyObject::Eager(Object::Atom(Atom::UNDEFINED));
+const INVALID_OBJECT: LazyObject = LazyObject::Eager(Object::Atom(Atom::INVALID_OBJECT));
+
+/// Controls whether newly materialised objects are validated during evaluation.
+///
+/// Constraint evaluation is stratified: it must not recursively require the
+/// objects it is used to validate to be valid. The evaluators that run
+/// constraints therefore suspend runtime object validation for the entire
+/// constraint execution. This applies to every object materialised at any
+/// depth inside the constraint, not only to the outer object being checked.
+/// Ordinary evaluation keeps validation enabled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ObjectValidation {
+    Enabled,
+    Disabled,
+}
+
+/// Turns a newly materialised object into the evaluation result, replacing it
+/// with `invalid_object` if runtime validation rejects it.
+fn materialised(object: Object, knowledge: &Knowledge, validation: ObjectValidation) -> LazyObject {
+    if validation == ObjectValidation::Enabled && knowledge.object_is_valid(&object).is_err() {
+        INVALID_OBJECT
+    } else {
+        LazyObject::Eager(object)
+    }
+}
+
+/// Turns a newly described set into the evaluation result.
+///
+/// A deferred set denotes a canonical set composite. That object is
+/// materialised here so that its validity is checked at the logical
+/// set-creation boundary. Consumers such as `set_count` and `has_a_set_item`
+/// must observe the same `invalid_object` result instead of seeing a set whose
+/// final materialisation would later fail. The deferred description is still
+/// returned when it is valid.
+fn materialised_set(
+    set: LazySet,
+    knowledge: &Knowledge,
+    validation: ObjectValidation,
+) -> LazyObject {
+    if validation == ObjectValidation::Disabled {
+        return LazyObject::Set(set);
+    }
+
+    let object = SetValue::Set(set.clone()).into_object(knowledge);
+
+    if knowledge.object_is_valid(&object).is_err() {
+        INVALID_OBJECT
+    } else {
+        LazyObject::Set(set)
+    }
+}
 
 #[derive(Debug)]
 enum Task {
@@ -160,6 +211,7 @@ fn resolve_evaluate_node(
     evaluation_context: &mut EvaluationContext,
     tasks: &mut Vec<Task>,
     evaluated: &mut Vec<LazyObject>,
+    validation: ObjectValidation,
 ) {
     let node = node.resolve();
 
@@ -291,7 +343,17 @@ fn resolve_evaluate_node(
             tasks.push(Task::Evaluate(Arc::clone(set)));
         }
         Node::Function { .. } => {
-            evaluated.push(capture(node, 0, evaluation_context, knowledge).into());
+            let captured = capture(node, 0, evaluation_context, knowledge);
+
+            if validation == ObjectValidation::Enabled
+                && knowledge
+                    .object_is_valid(&captured.clone().into_object())
+                    .is_err()
+            {
+                evaluated.push(INVALID_OBJECT);
+            } else {
+                evaluated.push(captured.into());
+            }
         }
         Node::Literal(object) => {
             evaluated.push(object.clone().into());
@@ -459,6 +521,7 @@ pub struct Evaluator {
     tasks: Vec<Task>,
     evaluated: Vec<LazyObject>,
     steps: u64,
+    validation: ObjectValidation,
 }
 
 impl std::fmt::Debug for Evaluator {
@@ -473,14 +536,29 @@ impl std::fmt::Debug for Evaluator {
 
 impl Evaluator {
     /// Creates an evaluator for the given node and knowledge.
+    ///
+    /// Newly materialised objects are validated.
     #[must_use]
     pub fn new(node: &Node, knowledge: &Knowledge) -> Self {
+        Self::with_validation(node, knowledge, ObjectValidation::Enabled)
+    }
+
+    /// Creates an evaluator that does not validate newly materialised objects.
+    ///
+    /// This is used for the stratified evaluation of constraints during
+    /// validation. It is not part of the public evaluation API.
+    pub(crate) fn new_stratified(node: &Node, knowledge: &Knowledge) -> Self {
+        Self::with_validation(node, knowledge, ObjectValidation::Disabled)
+    }
+
+    fn with_validation(node: &Node, knowledge: &Knowledge, validation: ObjectValidation) -> Self {
         Self {
             knowledge: knowledge.clone(),
             context: EvaluationContext::default(),
             tasks: vec![Task::Evaluate(Arc::new(node.clone()))],
             evaluated: Vec::new(),
             steps: 0,
+            validation,
         }
     }
 
@@ -504,10 +582,13 @@ impl Evaluator {
     /// is returned. Otherwise, [`RunOutcome::Paused`] carries the evaluator so
     /// that the evaluation can be resumed with another call to [`Self::run`].
     ///
-    /// The budget bounds only the strict evaluation. Deferred sets that are
-    /// returned as [`LazyObject::Set`] are materialised and iterated later
-    /// through fresh, unbudgeted evaluators, as are knowledge constraint
-    /// checks.
+    /// The budget bounds only the strict evaluation performed by this
+    /// evaluator. Validating a newly materialised object, including forcing the
+    /// items of a deferred set at its creation boundary, is not metered by this
+    /// budget. The same is true for knowledge constraint checks. Those checks
+    /// and set-materialisation work use fresh, unbudgeted evaluators. Deferred
+    /// sets that are returned as [`LazyObject::Set`] are also materialised and
+    /// iterated later through fresh, unbudgeted evaluators.
     pub fn run(mut self, budget: u64) -> RunOutcome {
         for _ in 0..budget {
             let Some(task) = self.tasks.pop() else {
@@ -544,12 +625,20 @@ impl Evaluator {
             context: evaluation_context,
             tasks,
             evaluated,
+            validation,
             ..
         } = self;
 
         match task {
             Task::Evaluate(node) => {
-                resolve_evaluate_node(&node, knowledge, evaluation_context, tasks, evaluated);
+                resolve_evaluate_node(
+                    &node,
+                    knowledge,
+                    evaluation_context,
+                    tasks,
+                    evaluated,
+                    *validation,
+                );
             }
             Task::PopContext => {
                 evaluation_context.pop();
@@ -619,9 +708,13 @@ impl Evaluator {
                 let object = evaluated.pop().unwrap();
 
                 evaluated.push(match object.into_set() {
-                    Some(target) => LazyObject::Set(LazySet::PropertiesOf {
-                        target: Box::new(target),
-                    }),
+                    Some(target) => materialised_set(
+                        LazySet::PropertiesOf {
+                            target: Box::new(target),
+                        },
+                        knowledge,
+                        *validation,
+                    ),
                     None => UNDEFINED,
                 });
             }
@@ -632,7 +725,11 @@ impl Evaluator {
                     Some(target) => {
                         let mut items = target.into_items(knowledge).collect::<Vec<_>>();
 
-                        LazyObject::Eager(Composite::from(items.as_mut_slice()).into())
+                        materialised(
+                            Composite::from(items.as_mut_slice()).into(),
+                            knowledge,
+                            *validation,
+                        )
                     }
                     None => UNDEFINED,
                 });
@@ -672,31 +769,45 @@ impl Evaluator {
             Task::QueryAtomsWithProperty => {
                 let property = evaluated.pop().unwrap().into_object(knowledge);
 
-                evaluated.push(LazyObject::Set(LazySet::AtomsWithProperty { property }));
+                evaluated.push(materialised_set(
+                    LazySet::AtomsWithProperty { property },
+                    knowledge,
+                    *validation,
+                ));
             }
             Task::QueryConstructionValues => {
                 let property_constructor = evaluated.pop().unwrap().into_object(knowledge);
                 let object = evaluated.pop().unwrap();
 
                 evaluated.push(match object.into_set() {
-                    Some(target) => LazyObject::Set(LazySet::ConstructionValues {
-                        target: Box::new(target),
-                        property_constructor,
-                    }),
+                    Some(target) => materialised_set(
+                        LazySet::ConstructionValues {
+                            target: Box::new(target),
+                            property_constructor,
+                        },
+                        knowledge,
+                        *validation,
+                    ),
                     None => UNDEFINED,
                 });
             }
             Task::QueryAtomsWithConstructor => {
                 let constructor = evaluated.pop().unwrap().into_object(knowledge);
 
-                evaluated.push(LazyObject::Set(LazySet::AtomsWithConstructor {
-                    constructor,
-                }));
+                evaluated.push(materialised_set(
+                    LazySet::AtomsWithConstructor { constructor },
+                    knowledge,
+                    *validation,
+                ));
             }
             Task::QueryConstructions => {
                 let constructor = evaluated.pop().unwrap().into_object(knowledge);
 
-                evaluated.push(LazyObject::Set(LazySet::Constructions { constructor }));
+                evaluated.push(materialised_set(
+                    LazySet::Constructions { constructor },
+                    knowledge,
+                    *validation,
+                ));
             }
             Task::PartialSetContains { element } => {
                 let set = evaluated.pop().unwrap();
@@ -722,8 +833,10 @@ impl Evaluator {
                 let value = evaluated.pop().unwrap().into_object(knowledge);
                 let constructor = evaluated.pop().unwrap().into_object(knowledge);
 
-                evaluated.push(LazyObject::Eager(
+                evaluated.push(materialised(
                     Construction::new(constructor, value).into(),
+                    knowledge,
+                    *validation,
                 ));
             }
             Task::NewSet { count } => {
@@ -733,7 +846,11 @@ impl Evaluator {
                     items.push(evaluated.pop().unwrap().into_object(knowledge));
                 }
 
-                evaluated.push(LazyObject::Eager(Composite::from_set_items(&items).into()));
+                evaluated.push(materialised(
+                    Composite::from_set_items(&items).into(),
+                    knowledge,
+                    *validation,
+                ));
             }
             Task::NewComposite { count } => {
                 let mut properties = Vec::with_capacity(count);
@@ -742,8 +859,10 @@ impl Evaluator {
                     properties.push(evaluated.pop().unwrap().into_object(knowledge));
                 }
 
-                evaluated.push(LazyObject::Eager(
+                evaluated.push(materialised(
                     Composite::from(properties.as_mut_slice()).into(),
+                    knowledge,
+                    *validation,
                 ));
             }
             Task::ForceToBoolean => {
@@ -864,10 +983,14 @@ impl Evaluator {
                 let second = evaluated.pop().unwrap();
 
                 evaluated.push(match (first.into_set(), second.into_set()) {
-                    (Some(first), Some(second)) => LazyObject::Set(LazySet::Union {
-                        first: Box::new(second),
-                        second: Box::new(first),
-                    }),
+                    (Some(first), Some(second)) => materialised_set(
+                        LazySet::Union {
+                            first: Box::new(second),
+                            second: Box::new(first),
+                        },
+                        knowledge,
+                        *validation,
+                    ),
                     _ => UNDEFINED,
                 });
             }
@@ -876,10 +999,14 @@ impl Evaluator {
                 let second = evaluated.pop().unwrap();
 
                 evaluated.push(match (first.into_set(), second.into_set()) {
-                    (Some(first), Some(second)) => LazyObject::Set(LazySet::Intersection {
-                        first: Box::new(second),
-                        second: Box::new(first),
-                    }),
+                    (Some(first), Some(second)) => materialised_set(
+                        LazySet::Intersection {
+                            first: Box::new(second),
+                            second: Box::new(first),
+                        },
+                        knowledge,
+                        *validation,
+                    ),
                     _ => UNDEFINED,
                 });
             }
@@ -907,10 +1034,14 @@ impl Evaluator {
                 let source = evaluated.pop().unwrap();
 
                 evaluated.push(match (source.into_set(), without.into_set()) {
-                    (Some(source), Some(without)) => LazyObject::Set(LazySet::Difference {
-                        source: Box::new(source),
-                        without: Box::new(without),
-                    }),
+                    (Some(source), Some(without)) => materialised_set(
+                        LazySet::Difference {
+                            source: Box::new(source),
+                            without: Box::new(without),
+                        },
+                        knowledge,
+                        *validation,
+                    ),
                     _ => UNDEFINED,
                 });
             }
@@ -928,10 +1059,14 @@ impl Evaluator {
                     .try_into_node(knowledge)
                     .map(Node::into_plain)
                 {
-                    evaluated.push(LazyObject::Set(LazySet::Map {
-                        target: Box::new(set),
-                        mapper_function,
-                    }));
+                    evaluated.push(materialised_set(
+                        LazySet::Map {
+                            target: Box::new(set),
+                            mapper_function,
+                        },
+                        knowledge,
+                        *validation,
+                    ));
                 } else {
                     evaluated.push(UNDEFINED);
                 }
@@ -950,10 +1085,14 @@ impl Evaluator {
                     .try_into_node(knowledge)
                     .map(Node::into_plain)
                 {
-                    evaluated.push(LazyObject::Set(LazySet::Filter {
-                        target: Box::new(set),
-                        filter_function,
-                    }));
+                    evaluated.push(materialised_set(
+                        LazySet::Filter {
+                            target: Box::new(set),
+                            filter_function,
+                        },
+                        knowledge,
+                        *validation,
+                    ));
                 } else {
                     evaluated.push(UNDEFINED);
                 }
@@ -1177,4 +1316,18 @@ impl Evaluator {
 #[must_use]
 pub fn evaluate(node: &Node, knowledge: &Knowledge) -> LazyObject {
     Evaluator::new(node, knowledge).run_to_completion()
+}
+
+/// Evaluates a constraint under the stratified validation exception.
+///
+/// Constraint evaluation must not recursively validate the objects that the
+/// constraint is being used to validate. Runtime materialisation validation is
+/// therefore suspended throughout the whole constraint execution, including all
+/// nested evaluations and deferred-set materialisations inside it, not merely
+/// for the object that originally triggered validation. This is the evaluator
+/// side of the stratification boundary used by
+/// [`Knowledge`](crate::knowledge::Knowledge) validation.
+#[must_use]
+pub(crate) fn evaluate_stratified(node: &Node, knowledge: &Knowledge) -> LazyObject {
+    Evaluator::new_stratified(node, knowledge).run_to_completion()
 }

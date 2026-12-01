@@ -41,23 +41,22 @@ Node recognition is not itself an evaluator operation. The evaluator takes an al
 
 The meaning of a node is defined by a _reference evaluation_. It is strict in data: when a canonical set is evaluated, all of its items are evaluated. Function application is non-strict: a call binds its argument as an unevaluated thunk, and the argument is evaluated only when the parameter is referenced. Control nodes follow their short-circuiting rules. A program (a node together with a knowledge) is _well-formed_ if:
 
-- the reference evaluation terminates for every iteration order,
-- its result is the same for every iteration order, and
-- every object the evaluation materialises is valid in the knowledge (see [Chapter 4](./4%20-%20Validation.md#validation-of-objects)), except for the stratified evaluation of a constraint described below.
+- the reference evaluation terminates for every iteration order, and
+- its result is the same for every iteration order.
 
-Its result may be the atom `undefined`; producing `undefined` is an ordinary, specified result.
+Its result may be the atom `undefined` or the atom `invalid_object`; both are ordinary, specified results. `undefined` reports invalid inputs to a node, while `invalid_object` reports that a node tried to materialise an object that is invalid in the knowledge. Neither result makes the program ill-formed.
 
-Outside the constraint exception below, the validity condition extends knowledge validation to dynamically created objects: a program that materialises an invalid object has no specified result. As with termination and order-independence, this is a semantic precondition that the evaluator does not check; implementations may check materialised objects eagerly or lazily, which only changes how much work is done.
+Whenever evaluation materialises a new object, it validates that object in the knowledge (see [Chapter 4](./4%20-%20Validation.md#validation-of-objects)). If validation succeeds, the object is the result. If validation fails, the result is `invalid_object` instead of the invalid object. Reading an existing object, for example from a literal, is not materialisation and does not itself trigger this check. Runtime object validation is part of evaluation, not a well-formedness precondition.
 
-Validation evaluates constraints under a stratification exception. When a constraint is called during property validation, the arguments that validation passes to it are treated as valid objects whose structure is not inspected. The literal nodes that carry those arguments and the closures that capture them are therefore not required to contain only objects that are valid in the knowledge. This keeps the well-formedness of a constraint independent of the validity of the objects it is used to validate; otherwise validating a composite would depend on its own validity. The constraint must still be well-formed in every other respect. See [Validation Of Properties](./4%20-%20Validation.md#validation-of-properties).
+Constraint evaluation is stratified so that validating an object does not first require that same object to be valid. Validation passes the subject and value to a constraint as literal data without recursively validating those arguments first, and runtime materialisation validation is suspended throughout execution of the constraint. This prevents the function values and sets used by constraint programs from recursively invoking validation indefinitely. See [Validation Of Properties](./4%20-%20Validation.md#validation-of-properties).
 
 A well-formed program may contain subterms that do not terminate, provided those subterms are never demanded. For example, feeding a non-terminating argument to a function that ignores its parameter is well-formed and produces the function's result.
 
 For every well-formed program, the implementation produces that result. In particular, a well-formed program cannot observe sharing or iteration order; implementation choices only change how much work is done.
 
-The implementation additionally defers set operations; see [Evaluation Strategy](#evaluation-strategy).
+The implementation uses deferred representations for set results after validating them; see [Evaluation Strategy](#evaluation-strategy).
 
-If a program is not well-formed, it has no specified result. The implementation may diverge, or it may happen to terminate because a divergent subcomputation was never demanded, or it may produce a result that depends on iteration order. This is not guaranteed and may change between implementations or versions. It is unrelated to the atom `undefined`, which is an ordinary value.
+If a program is not well-formed, it has no specified result. The implementation may diverge, or it may happen to terminate because a divergent subcomputation was never demanded, or it may produce a result that depends on iteration order. This is not guaranteed and may change between implementations or versions. It is unrelated to the atoms `undefined` and `invalid_object`, which are ordinary values.
 
 ## Truthiness
 
@@ -65,7 +64,7 @@ Truthiness is deliberately narrow:
 
 - An object is _truthy_ iff it is equal to `true`.
 - An object is _falsy_ iff it is equal to `false`.
-- Every other object, including sets, constructions, and `undefined`, has _undefined truthiness_.
+- Every other object, including sets, constructions, `undefined`, and `invalid_object`, has _undefined truthiness_.
 
 There is no general "non-empty means true" coercion in the language. Boolean operations therefore produce only `true`, `false`, or `undefined`; they do not treat a non-empty set as true.
 
@@ -73,9 +72,18 @@ There is no general "non-empty means true" coercion in the language. Boolean ope
 
 An object is a _function_ iff it has the property `node_function ·· %body%`. The associated value `%body%` is the function body. Functions have exactly one parameter. Multiple arguments are encoded by currying: a function returns another function that takes the next argument.
 
-Evaluating a function does not evaluate its body. It produces a function object: a copy of the original in which free references to enclosing functions have been captured (see [Captures](#captures)). All other properties of the function and of nodes inside its body, including annotations and unknown properties, are preserved. The body is evaluated only when the function is called.
+Evaluating a function does not evaluate its body. It produces a function object in which free references to enclosing functions have been captured (see [Captures](#captures)). The body is evaluated only when the function is called. Properties of nodes inside its body, including annotations and unknown properties, are preserved.
 
-An atom-defined function materialises into a composite when it is evaluated: the atom's properties become the members of the composite, with the `node_function` value replaced by the captured body. An atom cannot be given a new body, so it cannot remain an atom.
+For a composite-defined function, all non-body properties of the original composite are preserved and the `node_function` value is replaced by the captured body. For an atom-defined function `%a%` with body `%body%`, evaluation instead materialises the minimal closure
+
+```
+⟨
+    node_function ·· %captured_body%,
+    function_origin ·· %a%
+⟩
+```
+
+The other statements about `%a%` are not copied into the closure. They remain knowledge about the defining atom and are reachable through `function_origin`; their constraints are not re-run with the closure as subject. `function_origin` accepts every subject and requires its value to be an atom. Since the origin is part of the closure, distinct defining atoms produce distinct function values even when their bodies and other properties are identical. An atom cannot be given a captured body directly, which is why the evaluated closure is a composite.
 
 ## Parameter References
 
@@ -96,7 +104,7 @@ A self-reference evaluates to the enclosing function object itself, not to the r
 
 Functions are closures. When a function is evaluated inside an enclosing function call, every free parameter reference and free function self-reference in its body is replaced by the binding from the enclosing call. References to functions and parameters bound inside the function remain unchanged.
 
-A parameter binding that is an already evaluated value is escaped into a literal, so a value that happens to look like a node is not reinterpreted as code when the function is later called. A parameter binding that is an unevaluated argument is substituted as a shared thunk; it is still not evaluated at capture time, and several references to the captured parameter share one evaluation. An already evaluated thunk is escaped into a literal just like an evaluated value. This is also why functions can escape the call that created them. Capturing a function transforms the original body object: substituted references are replaced in place, while annotations and unknown properties of the body and its nested nodes are preserved. Capturing an atom-defined function produces a set, because the captured body replaces the atom's `node_function` value.
+A parameter binding that is an already evaluated value is escaped into a literal, so a value that happens to look like a node is not reinterpreted as code when the function is later called. A parameter binding that is an unevaluated argument is substituted as a shared thunk; it is still not evaluated at capture time, and several references to the captured parameter share one evaluation. An already evaluated thunk is escaped into a literal just like an evaluated value. This is also why functions can escape the call that created them. Capturing a function transforms the original body object: substituted references are replaced in place, while annotations and unknown properties of the body and its nested nodes are preserved. Capturing an atom-defined function produces the minimal composite described in [Functions](#functions): it retains the captured body and the defining atom as `function_origin`, rather than expanding all statements about that atom.
 
 Evaluation of a function does not capture runtime parameter values from functions that have not been called yet; capture happens when the function object is produced. Nested functions therefore capture the environment of the call in which they are evaluated.
 
@@ -199,7 +207,7 @@ Several node kinds take or produce _sets_. The set model is open (see [Chapter 5
 
 Whenever this chapter says that a node produces a set, the result is a canonical set composite built from the items. The other properties of an operand are not items of that operand and do not participate when it is used as a set; [Properties Of](#properties-of) makes the properties of an object explicit as items, and [Composite From Set](#composite-from-set) turns such a set back into a composite.
 
-Because the constraint of `contains` accepts every value for every subject, the `contains` properties of a set place no demands on their items beyond their own validity. Collecting computed items into a canonical set therefore never runs the constraints of the collected objects.
+Because the constraint of `contains` accepts every value for every subject, the `contains` properties of a set place no demands on their items beyond their own validity. Collecting computed items into a canonical set therefore never runs the constraints of the collected objects. Every set result is validated at its logical creation boundary, including results that the implementation represents lazily. If that canonical set is invalid, the node produces `invalid_object`; consumers cannot bypass the failure by counting or inspecting the deferred representation without materialising it.
 
 ## Set Count
 
@@ -222,14 +230,14 @@ Unlike [Set Count](#set-count), this makes the properties of an object explicit 
 
 An object is a _composite-from-set node_ iff it has the property `node_composite_from_set ·· %set%`.
 
-It evaluates `%set%`. If the result is a construction, the result is `undefined`. Otherwise the result is the canonical composite whose members are the items of the result. The items become members directly; unlike [New Set](#new-set) they are not wrapped in `contains` constructions. An item that is `undefined` becomes the atom `undefined` as an ordinary member.
+It evaluates `%set%`. If the result is a construction, the result is `undefined`. Otherwise it forms the canonical composite whose members are the items of the result. The items become members directly; unlike [New Set](#new-set) they are not wrapped in `contains` constructions. An item that is `undefined` becomes the atom `undefined` as an ordinary member. The composite is then validated with itself as the subject of every member property. If it is invalid, the result is `invalid_object`.
 
-This node is the inverse of [Properties Of](#properties-of):
+When the reconstructed composite is valid, this node is the inverse of [Properties Of](#properties-of):
 
-- `⟨node_composite_from_set ·· ⟨node_properties_of ·· %object%⟩⟩` evaluates to `%object%` when `%object%` is a composite;
+- `⟨node_composite_from_set ·· ⟨node_properties_of ·· %object%⟩⟩` evaluates to `%object%` when `%object%` is a valid composite;
 - `⟨node_properties_of ·· ⟨node_composite_from_set ·· %set%⟩⟩` evaluates to the set `%set%`.
 
-An atom cannot be reconstructed from its properties, so converting an atom by way of `node_properties_of` produces a composite of its statements rather than the atom.
+If the reconstructed composite is invalid, the first expression evaluates to `invalid_object`, and the second applies `node_properties_of` to that atom instead. An atom cannot be reconstructed from its properties, so converting an atom by way of `node_properties_of` produces a composite of its statements when that composite is valid, rather than the original atom.
 
 The result is a structured composite, not the canonical set form: its own items are only those members of the form `contains ·· %item%`. Use [Properties Of](#properties-of) to make its members explicit as items again. Because `properties_of` lists the members of an atom or composite but the `contains` constructions of a deferred set, `from_set(properties_of(%deferred%))` rebuilds the canonical set rather than a composite of properties.
 
@@ -512,13 +520,13 @@ An object is a _new-construction node_ iff
 - it has the property `node_new_construction_constructor ·· %constructor%` and
 - it has the property `node_new_construction_value ·· %value%`.
 
-It evaluates both children and returns the construction `%constructor% ·· %value%`.
+It evaluates both children and forms the construction `%constructor% ·· %value%`. The construction is validated as an object: its constructor and value must be valid, and its constructor must be a property constructor in the knowledge. If validation fails, the result is `invalid_object`. As with every construction used only as a value, the constructor's property constraint is not run here because there is no subject; it runs when the construction is used as a property of a statement subject or composite.
 
 ## New Set
 
 An object is a _new-set node_ iff it has at least one property `node_new_set_item ·· %value%`. This property is repeatable: it may occur any positive number of times.
 
-It evaluates every `%value%` child exactly once and returns the canonical set of their results. The items may be atoms, composites, or constructions. If several children evaluate to equal objects, that object appears only once, because the result is a set. A child that evaluates to `undefined` contributes the atom `undefined` as an ordinary item.
+It evaluates every `%value%` child exactly once and forms the canonical set of their results. The items may be atoms, composites, or constructions. If several children evaluate to equal objects, that object appears only once, because the result is a set. A child that evaluates to `undefined` contributes the atom `undefined` as an ordinary item. The resulting canonical set is validated; if any item makes it invalid, the result is `invalid_object`. The `contains` constraint itself accepts every subject and value, so collecting otherwise valid items does not run their own property constraints.
 
 The node recognition rule that a required property must have exactly one value does not apply to `node_new_set_item`; having zero values means the object is not a new-set node.
 
@@ -532,7 +540,7 @@ For a well-formed program this order cannot be observed: every child terminates 
 
 An object is a _new-composite node_ iff it has at least one property `node_new_composite_property ·· %value%`. Like `node_new_set_item`, this property may occur any positive number of times.
 
-It evaluates every `%value%` child exactly once and returns the canonical composite whose members are their results. The results become members of the composite directly; unlike a [new set](#new-set), they are not wrapped in `contains` constructions. If several children evaluate to equal objects, that object appears only once, because the result is a canonical composite. A child that evaluates to `undefined` contributes the atom `undefined` as an ordinary member.
+It evaluates every `%value%` child exactly once and forms the canonical composite whose members are their results. The results become members of the composite directly; unlike a [new set](#new-set), they are not wrapped in `contains` constructions. If several children evaluate to equal objects, that object appears only once, because the result is a canonical composite. A child that evaluates to `undefined` contributes the atom `undefined` as an ordinary member. The composite is then validated with itself as the subject of every member property. If any member is not a valid property of that composite, the result is `invalid_object`. In particular, a member whose constraint requires an atom subject cannot be placed in a newly created composite.
 
 The result is a composite in the open set model. It therefore has no set items unless a child result is itself a construction `contains ·· %item%`; use [Properties Of](#properties-of) to make its members explicit as items.
 
@@ -638,26 +646,28 @@ evaluates to the set `{1, 2}`.
 
 ### New Composite
 
-Constructing the composite `⟨1, 2⟩` from two child expressions:
+Constructing the composite `⟨atom ·· 1, value ·· 2⟩` from two child expressions:
 
 ```
 ⟨
-    node_new_composite_property ·· ⟨node_literal ·· 1⟩,
-    node_new_composite_property ·· ⟨node_literal ·· 2⟩
+    node_new_composite_property ·· ⟨node_literal ·· (atom ·· 1)⟩,
+    node_new_composite_property ·· ⟨node_literal ·· (value ·· 2)⟩
 ⟩
 ```
 
-evaluates to the composite `⟨1, 2⟩`. Unlike the [new-set example](#new-set), the members are inserted directly and are not wrapped in `contains` constructions.
+evaluates to `⟨atom ·· 1, value ·· 2⟩`. Unlike the [new-set example](#new-set), the members are inserted directly and are not wrapped in `contains` constructions. The `atom` and `value` constructors accept every subject and value in the base knowledge, so the resulting composite is valid.
+
+By contrast, replacing these properties with the bare integers `1` and `2` would produce `invalid_object`: the integers are valid objects, but in this example they have no `non_constructed_property` declarations that would permit their use as properties of the new composite.
 
 ### Composite From Set
 
-Reconstructing the composite `⟨1, 2⟩` from the set of its members:
+Reconstructing the same composite from the set of its members:
 
 ```
-⟨node_composite_from_set ·· ⟨node_literal ·· {1, 2}⟩⟩
+⟨node_composite_from_set ·· ⟨node_literal ·· {atom ·· 1, value ·· 2}⟩⟩
 ```
 
-evaluates to the composite `⟨1, 2⟩`.
+also evaluates to `⟨atom ·· 1, value ·· 2⟩`.
 
 ### Conditional
 
@@ -677,20 +687,20 @@ This section describes implementation choices. They do not affect the result of 
 
 The implementation is demand-driven:
 
-- [Union](#set-union), [intersection](#set-intersection), [difference](#set-difference), [map](#set-map), [filter](#set-filter), [properties of](#properties-of), and the query nodes build a description of a set without iterating their operands. The items are computed when an operation needs them: by [count](#set-count), [unwrap](#set-unwrap), [equality](#equality), [new construction](#new-construction), when a value is required as an object or a node, or when an operation visits the items, such as [fold](#set-fold), [every](#set-every), [any](#set-any), [map](#set-map), or [filter](#set-filter).
+- [Union](#set-union), [intersection](#set-intersection), [difference](#set-difference), [map](#set-map), [filter](#set-filter), [properties of](#properties-of), and the query nodes build a description of a set and immediately validate the canonical set it denotes. Validation forces their items at the creation boundary. The description is retained after successful validation to avoid eagerly allocating the canonical composite, but it does not postpone item evaluation; later consumers may traverse the description again.
 - A call does not evaluate its argument. The argument is closed over the caller's context and kept as an unevaluated thunk. It is evaluated when the parameter is first referenced, and the result is cached for later references (call-by-need) and for code that captured the parameter. Items that are already evaluated when a function is called internally, such as the items passed by [map](#set-map), [filter](#set-filter), [every](#set-every), [any](#set-any), and [fold](#set-fold), are kept as values instead of being wrapped as thunks.
 - Because arguments are pure, sharing the result of an argument evaluation does not change the result, only how much work is done.
-- [Has a set item](#has-a-set-item) stops as soon as the answer is known. For example, the has-a-set-item result of a [map](#set-map) only depends on whether the source set has an item, so the mapper is not called.
+- [Has a set item](#has-a-set-item) stops as soon as the answer is known while inspecting an already validated set. This does not avoid the earlier creation-time validation of a [map](#set-map) or another deferred set operand.
 - [Has property](#has-property) evaluates the subject first. If the subject is a construction, the result is `undefined` and the property child is never evaluated.
 - A [new set](#new-set) evaluates all of its children and materialises the resulting set. Its items are therefore not represented lazily.
 - A [new composite](#new-composite) evaluates all of its children and materialises the resulting composite. The child results become its members directly; they are not wrapped as `contains` items.
 - A [composite from set](#composite-from-set) forces the items of its operand and materialises them as members of a new composite. It is eager, like [new set](#new-set) and [new composite](#new-composite).
-- Captured functions are cached as parsed nodes instead of being materialised as their object form. This avoids reparsing on call. Parsed nodes retain the object they were parsed from, so materialising a captured function reproduces its body exactly, including annotations and unknown properties. Atom-defined functions materialise into composites; see [Functions](#functions).
+- Captured functions are cached as parsed nodes after their object form has been validated. This avoids reparsing on call. Composite-defined functions retain their annotations and unknown properties. Atom-defined functions retain only their captured body and `function_origin`; see [Functions](#functions). If validation fails, the cached function is replaced by the atom `invalid_object`.
 - Capturing an unevaluated argument shares its thunk in the function body instead of evaluating it or copying its closed expression. A thunk contains a finite closed expression and an optional cached result, so function objects remain finite even when they capture divergent code. Capturing an argument that is already evaluated escapes its value into a literal.
 
-Because evaluation is demand-driven, a program that is not well-formed may still terminate here, for example when testing whether a mapped set is non-empty without applying a divergent mapper. This is not guaranteed.
+Because function application is demand-driven, a program that is not well-formed may still terminate here, for example when a function ignores an argument whose evaluation would diverge. This is not guaranteed. Set-result validation, in contrast, forces the items of every newly created set.
 
-Where an operation needs a value as an object or as a node, lazily represented values are materialised first. This can force a set that would otherwise not be iterated, such as a query operand or a value that is parsed as a node.
+Where an operation needs a value as an object or as a node, lazily represented values are materialised first. Their creation-time validation has already forced their items once; materialisation or another consumer may traverse them again.
 
 The implementation uses a concrete iteration order internally; a well-formed program cannot observe which one.
 
@@ -747,7 +757,6 @@ The implementation uses a concrete iteration order internally; a well-formed pro
 
 ## Current Limitations
 
-- Well-formedness is not checked by the evaluator. Termination, independence from iteration order, and validity of the materialised objects are semantic preconditions, so a program that is not well-formed may appear to observe laziness, iteration order, or missing validation.
-- [New composite](#new-composite) inserts its child results without validating them as properties of the resulting composite. Object and property validation is a semantic precondition, as for other constructed values.
-- [Composite from set](#composite-from-set) inserts the evaluated items without validating them as properties of the resulting composite. It is the natural single validation point if runtime composite validation is added later; until then, validity is a semantic precondition.
+- Termination and independence from iteration order are not checked by the evaluator. They remain semantic preconditions, so a program that is not well-formed may appear to observe laziness or iteration order. Runtime object validity, in contrast, is checked and produces `invalid_object`.
+- The evaluator's step budget bounds its own tasks, not the nested evaluations used by runtime validation. Validating set results and running constraints can therefore perform additional work that is not covered by that budget.
 - Set-taking nodes accept every atom and every composite, as the set model is open. Constructions are rejected with `undefined`; use `node_properties_of` to pass an object's properties as a set.

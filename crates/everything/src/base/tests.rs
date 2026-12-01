@@ -192,11 +192,37 @@ fn base_knowledge_accepts_the_property_constructor_constraint() {
 }
 
 #[test]
+fn function_origin_requires_an_atom_value() {
+    for value in [Atom(3008).into(), Atom::UNDEFINED.into()] {
+        assert!(property_value_is_valid(Atom::FUNCTION_ORIGIN, value));
+    }
+
+    for value in [
+        integer(1),
+        Composite::empty().into(),
+        Composite::from("text").into(),
+        Construction::new(Atom::ATOM.into(), Atom(3009).into()).into(),
+    ] {
+        assert!(!property_value_is_valid(Atom::FUNCTION_ORIGIN, value));
+    }
+}
+
+#[test]
+fn function_origin_accepts_any_subject() {
+    let property: Object =
+        Construction::new(Atom::FUNCTION_ORIGIN.into(), Atom(3010).into()).into();
+    let subject: Object = Composite::from([property]).into();
+
+    assert!(BASE.object_is_valid(&subject).is_ok());
+}
+
+#[test]
 fn base_constraints_are_nodes() {
     for constraint in [
         super::accepts_everything(),
         super::accepts_only_nodes(),
         super::accepts_only_text(),
+        super::accepts_only_atoms(),
         super::property_constraint(Atom::NON_CONSTRUCTED_PROPERTY),
         super::property_constraint(Atom::PROPERTY_CONSTRUCTOR),
         super::property_constraint_with_value(

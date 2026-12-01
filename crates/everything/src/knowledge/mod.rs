@@ -11,7 +11,7 @@ pub use query::*;
 use imbl::OrdMap;
 
 use crate::{
-    compute::{MaybeUndefined, Node, evaluate},
+    compute::{MaybeUndefined, Node, evaluate_stratified},
     model::{Atom, AtomOrComposite, Composite, CompositeApi, CompositeItems, Construction, Object},
 };
 
@@ -508,17 +508,29 @@ impl Knowledge {
     }
 
     /// Calls a unary constraint with the subject passed as a literal.
+    ///
+    /// Constraints are evaluated under the stratified validation exception.
+    /// Runtime materialisation validation is suspended throughout the entire
+    /// constraint execution, including nested evaluations and deferred-set
+    /// materialisations at any depth, not merely for the outer object whose
+    /// property is being checked. This prevents validating a constraint's own
+    /// materialised objects from recursively depending on the objects the
+    /// constraint is used to validate.
     fn constraint_accepts_subject(&self, constraint: &Object, subject: &AtomOrComposite) -> bool {
         let call = Node::Call {
             callee: Node::Literal(constraint.clone()).into(),
             with: Node::Literal(subject.clone().into()).into(),
         };
 
-        evaluate(&call, self).truthy() == MaybeUndefined::Defined(true)
+        evaluate_stratified(&call, self).truthy() == MaybeUndefined::Defined(true)
     }
 
     /// Calls a curried binary constraint with the subject and value passed as
     /// literals.
+    ///
+    /// As with [`Self::constraint_accepts_subject`], runtime materialisation
+    /// validation is suspended throughout the whole constraint execution, not
+    /// just for the outer property use.
     fn constraint_accepts_subject_and_value(
         &self,
         constraint: &Object,
@@ -534,7 +546,7 @@ impl Knowledge {
             with: Node::Literal(value.clone()).into(),
         };
 
-        evaluate(&call, self).truthy() == MaybeUndefined::Defined(true)
+        evaluate_stratified(&call, self).truthy() == MaybeUndefined::Defined(true)
     }
 }
 

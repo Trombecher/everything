@@ -199,6 +199,13 @@ impl Atom {
 
         NODE_FUNCTION = "node_function" = 2148623901005465698003044719488417081;
 
+        /// The atom that defines an atom-defined function closure.
+        ///
+        /// An atom-defined function materialises into a minimal closure that
+        /// carries the captured body and the defining atom. This preserves the
+        /// identity of the definition without copying its other statements.
+        FUNCTION_ORIGIN = "function_origin" = 2171410916134391409507614074649593387;
+
         NODE_LITERAL = "node_literal" = 2148623946948209931514052368378168923;
 
         NODE_AND_FIRST = "node_and_first" = 2148623952614130968570357528352754483;
@@ -273,6 +280,13 @@ impl Atom {
         /// objects as input. It is desirable to prove that expressions
         /// do not evaluate to this atom for every input.
         UNDEFINED = "undefined" = 2150546603789477801977750950892561896;
+
+        /// The result of a computation that tried to materialise an object
+        /// that is invalid in the knowledge.
+        ///
+        /// Like `undefined`, this is an ordinary atom and does not make the
+        /// program ill-formed.
+        INVALID_OBJECT = "invalid_object" = 2171410916135195689727867730869674802;
 
         NODE_CONSTRUCTION_VALUES_OBJECT = "node_construction_values_object" = 2166943953076489335344956167016992222;
         NODE_CONSTRUCTION_VALUES_PROPERTY_CONSTRUCTOR = "node_construction_values_property_constructor" = 2166943953075944059533195652762751502;

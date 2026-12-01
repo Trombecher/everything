@@ -37,3 +37,4 @@ mod query_construction_values;
 mod query_constructions;
 mod union;
 mod unwrap;
+mod validation;

@@ -1,6 +1,6 @@
 use crate::{
     base::BASE,
-    model::{Atom, Object},
+    model::{Atom, Construction, Object},
 };
 
 use super::common::*;
@@ -94,6 +94,18 @@ fn new_set_includes_undefined_items() {
     assert_eq!(
         evaluate_new_set([Node::Literal(integer(1)), failing]),
         set_of([integer(1), Atom::UNDEFINED.into()])
+    );
+}
+
+#[test]
+fn new_set_with_an_invalid_item_returns_invalid_object() {
+    // The construction is structurally invalid because its constructor is not
+    // declared as a property constructor.
+    let invalid_item: Object = Construction::new(Atom(1).into(), Atom(2).into()).into();
+
+    assert_eq!(
+        evaluate_new_set([Node::Literal(invalid_item)]),
+        Atom::INVALID_OBJECT.into()
     );
 }
 
