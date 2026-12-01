@@ -26,6 +26,12 @@ impl OneConstructionComposite {
         Self { construction }
     }
 
+    /// The single construction of this composite.
+    #[must_use]
+    pub fn construction(&self) -> &Construction {
+        &self.construction
+    }
+
     /// Tries to create a new [`OneConstructionComposite`] from the given
     /// slice of objects.
     ///

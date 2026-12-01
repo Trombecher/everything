@@ -1,0 +1,8 @@
+[package]
+name = "everything_dsl"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+everything = { path = "../everything" }
+thiserror = "2.0.21"
