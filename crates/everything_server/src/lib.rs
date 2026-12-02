@@ -28,6 +28,7 @@ use everything::{
     model::{Atom, Object},
 };
 use everything_db::{PersistentKnowledge, StatementChange};
+use everything_dsl::Aliases;
 use iterators::{LazyIteratorPage, LazyIterators};
 use tokio::{
     sync::{Mutex, oneshot},
@@ -66,9 +67,10 @@ impl WebServerState {
         self.persistant_knowledge.lock().await.knowledge().clone()
     }
 
-    /// Stores a lazy set iterator and returns its token.
-    pub async fn insert_lazy_iterator(&self, iterator: LazySetItems) -> u64 {
-        self.lazy_iterators.lock().await.insert(iterator)
+    /// Stores a lazy set iterator and the aliases to print its pages with, and
+    /// returns its token.
+    pub async fn insert_lazy_iterator(&self, iterator: LazySetItems, aliases: Aliases) -> u64 {
+        self.lazy_iterators.lock().await.insert(iterator, aliases)
     }
 
     /// Returns the next page of the lazy set iterator with the given token.

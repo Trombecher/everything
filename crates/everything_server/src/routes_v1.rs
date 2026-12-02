@@ -15,7 +15,7 @@ use everything::{
     knowledge::Knowledge,
     model::{Atom, AtomOrComposite, Composite, CompositeApi, Construction, Object},
 };
-use everything_dsl::{Aliases, parse_knowledge, parse_object, print_object};
+use everything_dsl::{Aliases, Parsed, parse_knowledge, parse_object, print_object};
 use serde::de::DeserializeOwned;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_stream::{StreamExt, wrappers::UnboundedReceiverStream};
@@ -48,7 +48,10 @@ pub async fn properties_of_object(
 ) -> Result<Response, (StatusCode, String)> {
     let knowledge = state.knowledge().await;
     let aliases = Aliases::with_knowledge(&knowledge);
-    let object = input_object(&body, format, &aliases, &knowledge)?;
+    let Parsed {
+        value: object,
+        aliases,
+    } = input_object(&body, format, &aliases, &knowledge)?;
     let object = AtomOrComposite::try_from(object).map_err(|_| {
         (
             StatusCode::BAD_REQUEST,
@@ -79,16 +82,25 @@ pub async fn construction_values_of_object(
 ) -> Result<Response, (StatusCode, String)> {
     let knowledge = state.knowledge().await;
     let aliases = Aliases::with_knowledge(&knowledge);
-    let (object, constructor) = match format {
+    let (object, constructor, aliases) = match format {
         ObjectFormat::Json => {
             let request: JsonConstructionValuesRequest = json_body(&body)?;
 
             (
                 Object::from(request.object),
                 Object::from(request.constructor),
+                aliases,
             )
         }
-        ObjectFormat::Dsl => decode_list_pair(input_object(&body, format, &aliases, &knowledge)?)?,
+        ObjectFormat::Dsl => {
+            let Parsed {
+                value,
+                aliases: parsed_aliases,
+            } = input_object(&body, format, &aliases, &knowledge)?;
+            let (object, constructor) = decode_list_pair(value)?;
+
+            (object, constructor, parsed_aliases)
+        }
     };
     let values = knowledge
         .query_construction_values(&object, constructor)
@@ -127,7 +139,10 @@ pub async fn evaluate_object(
 ) -> Result<Response, (StatusCode, String)> {
     let knowledge = state.knowledge().await;
     let aliases = Aliases::with_knowledge(&knowledge);
-    let object = input_object(&body, format, &aliases, &knowledge)?;
+    let Parsed {
+        value: object,
+        aliases,
+    } = input_object(&body, format, &aliases, &knowledge)?;
 
     let response = match crate::evaluate::evaluate_lazy(&object, &knowledge) {
         Evaluation::Object(object) => match format {
@@ -141,7 +156,7 @@ pub async fn evaluate_object(
             .into_response(),
         },
         Evaluation::Iterator(iterator) => {
-            let token = state.insert_lazy_iterator(iterator).await;
+            let token = state.insert_lazy_iterator(iterator, aliases).await;
             match format {
                 ObjectFormat::Json => {
                     Json(JsonEvaluateResponse::Iterator { token }).into_response()
@@ -181,16 +196,11 @@ pub async fn iterator_values(
             exhausted: page.exhausted,
         })
         .into_response(),
-        ObjectFormat::Dsl => {
-            let knowledge = state.knowledge().await;
-            let aliases = Aliases::with_knowledge(&knowledge);
-
-            Json(DslIteratorPage {
-                objects: print_values(&page.objects, &aliases),
-                exhausted: page.exhausted,
-            })
-            .into_response()
-        }
+        ObjectFormat::Dsl => Json(DslIteratorPage {
+            objects: print_values(&page.objects, &page.aliases),
+            exhausted: page.exhausted,
+        })
+        .into_response(),
     })
 }
 
@@ -262,23 +272,27 @@ pub async fn change_statements(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Returns the object denoted by a request body.
+/// Returns the object denoted by a request body together with the aliases its
+/// response is printed with.
 ///
-/// In JSON mode the body is a [`JsonObject`]; in DSL mode it is one object
-/// document.
+/// In JSON mode the body is a [`JsonObject`] and only the built-in names are
+/// available. In DSL mode it is one object document, and the returned aliases
+/// are the request's: the supplied table plus the document's definitions.
 fn input_object(
     body: &[u8],
     format: ObjectFormat,
     aliases: &Aliases,
     knowledge: &Knowledge,
-) -> Result<Object, (StatusCode, String)> {
+) -> Result<Parsed<Object>, (StatusCode, String)> {
     match format {
-        ObjectFormat::Json => Ok(Object::from(json_body::<JsonObject>(body)?)),
+        ObjectFormat::Json => Ok(Parsed {
+            value: Object::from(json_body::<JsonObject>(body)?),
+            aliases: Aliases::with_known_atoms(),
+        }),
         ObjectFormat::Dsl => {
             let source = text_body(body)?;
 
             parse_object(source, aliases, knowledge, || Atom(Ulid::generate().0))
-                .map(|parsed| parsed.value)
                 .map_err(|error| dsl_error(source, &error))
         }
     }

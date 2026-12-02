@@ -4,6 +4,7 @@ use everything::{
     model::{Composite, Object},
     num_bigint::BigInt,
 };
+use everything_dsl::Aliases;
 
 use super::LazyIterators;
 
@@ -20,10 +21,26 @@ fn iterator(values: Vec<Object>) -> LazySetItems {
         .into_items(&Knowledge::empty())
 }
 
+fn no_aliases() -> Aliases {
+    Aliases::new()
+}
+
+fn aliases_with(name: &str, object: Object) -> Aliases {
+    let mut aliases = Aliases::with_known_atoms();
+    aliases
+        .insert(name, object)
+        .expect("the name is a valid alias");
+
+    aliases
+}
+
 #[test]
 fn pages_until_exhausted_and_then_deletes_the_iterator() {
     let mut iterators = LazyIterators::default();
-    let token = iterators.insert(iterator(vec![integer(1), integer(2), integer(3)]));
+    let token = iterators.insert(
+        iterator(vec![integer(1), integer(2), integer(3)]),
+        no_aliases(),
+    );
 
     let first = iterators
         .next_page(token, 0, 2)
@@ -47,7 +64,10 @@ fn pages_until_exhausted_and_then_deletes_the_iterator() {
 #[test]
 fn skips_values_before_returning_a_page() {
     let mut iterators = LazyIterators::default();
-    let token = iterators.insert(iterator(vec![integer(1), integer(2), integer(3)]));
+    let token = iterators.insert(
+        iterator(vec![integer(1), integer(2), integer(3)]),
+        no_aliases(),
+    );
 
     let page = iterators
         .next_page(token, 1, 1)
@@ -69,7 +89,7 @@ fn skips_values_before_returning_a_page() {
 #[test]
 fn zero_limit_pages_do_not_consume_values() {
     let mut iterators = LazyIterators::default();
-    let token = iterators.insert(iterator(vec![integer(1)]));
+    let token = iterators.insert(iterator(vec![integer(1)]), no_aliases());
 
     let empty = iterators
         .next_page(token, 0, 0)
@@ -89,7 +109,7 @@ fn zero_limit_pages_do_not_consume_values() {
 #[test]
 fn deleting_an_iterator_makes_its_token_unknown() {
     let mut iterators = LazyIterators::default();
-    let token = iterators.insert(iterator(vec![integer(1)]));
+    let token = iterators.insert(iterator(vec![integer(1)]), no_aliases());
 
     assert!(iterators.delete(token));
     assert!(!iterators.delete(token));
@@ -99,8 +119,8 @@ fn deleting_an_iterator_makes_its_token_unknown() {
 #[test]
 fn tokens_are_distinct() {
     let mut iterators = LazyIterators::default();
-    let first = iterators.insert(iterator(vec![integer(1)]));
-    let second = iterators.insert(iterator(vec![integer(2)]));
+    let first = iterators.insert(iterator(vec![integer(1)]), no_aliases());
+    let second = iterators.insert(iterator(vec![integer(2)]), no_aliases());
 
     assert_ne!(first, second);
     assert_eq!(
@@ -110,4 +130,48 @@ fn tokens_are_distinct() {
             .objects,
         vec![integer(2)]
     );
+}
+
+#[test]
+fn pages_carry_the_aliases_of_their_iterator() {
+    let mut iterators = LazyIterators::default();
+    let first_object = integer(1);
+    let second_object = integer(2);
+    let first = iterators.insert(
+        iterator(vec![first_object.clone(), second_object.clone()]),
+        aliases_with("first", first_object.clone()),
+    );
+    let second = iterators.insert(
+        iterator(vec![second_object.clone()]),
+        aliases_with("second", second_object.clone()),
+    );
+
+    // Every page of the first iterator carries its own aliases.
+    let page = iterators
+        .next_page(first, 0, 1)
+        .expect("the token is known");
+
+    assert_eq!(page.objects, vec![first_object.clone()]);
+    assert_eq!(page.aliases.get("first"), Some(&first_object));
+    assert_eq!(page.aliases.get("second"), None);
+
+    // A page of the second iterator keeps its own aliases.
+    let page = iterators
+        .next_page(second, 0, 1)
+        .expect("the token is known");
+
+    assert_eq!(page.objects, vec![second_object.clone()]);
+    assert_eq!(page.aliases.get("second"), Some(&second_object));
+    assert_eq!(page.aliases.get("first"), None);
+
+    // The aliases are still there on the exhausted page that deletes the
+    // iterator.
+    let page = iterators
+        .next_page(first, 0, 1)
+        .expect("the token is known");
+
+    assert_eq!(page.objects, vec![second_object]);
+    assert!(page.exhausted);
+    assert_eq!(page.aliases.get("first"), Some(&first_object));
+    assert_eq!(page.aliases.get("second"), None);
 }

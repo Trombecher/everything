@@ -431,6 +431,130 @@ async fn reports_a_dsl_error_with_its_position() {
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn prints_evaluate_responses_with_the_request_aliases() {
+    let server = TestServer::start().await;
+
+    let response = server
+        .post_text("/api/v1/evaluate?format=dsl", "x = @7\nliteral x")
+        .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(response).await,
+        json!({"kind": "object", "object": "x"})
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn prints_values_of_responses_with_the_request_aliases() {
+    let server = TestServer::start().await;
+
+    let response = server
+        .post_text(
+            "/api/v1/changeStatements?format=dsl",
+            "add @8001 is @7001\n",
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let response = server
+        .post_text("/api/v1/valuesOf?format=dsl", "x = @7001\n@8001")
+        .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_body(response).await, json!({"values": "{x}"}));
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn prints_construction_values_with_the_request_aliases() {
+    let server = TestServer::start().await;
+
+    let response = server
+        .post_text(
+            "/api/v1/changeStatements?format=dsl",
+            "add @8002 is @9002 ·· @7002\n",
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let response = server
+        .post_text(
+            "/api/v1/constructionValues?format=dsl",
+            "x = @7002\n[@8002, @9002]",
+        )
+        .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_body(response).await, json!({"values": "{x}"}));
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn lazy_iterators_keep_the_aliases_of_the_creating_request() {
+    let server = TestServer::start_with(|knowledge| {
+        seed_base_knowledge(knowledge, BaseKnowledge::Base).expect("the base knowledge is seeded");
+    })
+    .await;
+
+    let response = server
+        .post_text(
+            "/api/v1/changeStatements?format=dsl",
+            "add @8003 is @7003\n",
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let response = server
+        .post_text(
+            "/api/v1/evaluate?format=dsl",
+            "x = @7003\nproperties_of(literal @8003)",
+        )
+        .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let token = json_body(response).await["token"]
+        .as_u64()
+        .expect("the token is a number");
+
+    let response = server
+        .post_json(
+            "/api/v1/iteratorValues?format=dsl",
+            &json!({"token": token, "limit": 10}),
+        )
+        .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(response).await,
+        json!({"objects": "{x}", "exhausted": true})
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn built_in_names_win_over_request_aliases() {
+    let server = TestServer::start().await;
+
+    let response = server
+        .post_text("/api/v1/evaluate?format=dsl", "x = zero\nliteral x")
+        .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(response).await,
+        json!({"kind": "object", "object": "zero"})
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn rejects_a_request_that_is_not_a_pair() {
     let server = TestServer::start().await;
 
