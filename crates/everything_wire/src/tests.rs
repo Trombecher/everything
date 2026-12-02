@@ -1,7 +1,16 @@
-use super::validation::{JsonInvalidObjectError, JsonInvalidPropertyError};
-use super::*;
-use everything::knowledge::{InvalidKnowledgeError, InvalidObjectError, InvalidPropertyError};
-use everything::model::{Atom, AtomOrComposite, Construction, Object};
+use std::str::FromStr;
+
+use everything::{
+    knowledge::{InvalidKnowledgeError, InvalidObjectError, InvalidPropertyError},
+    model::{
+        Atom, AtomOrComposite, ByteComposite, CharacterComposite, Composite, Construction, Object,
+        TextComposite,
+    },
+    num_bigint::BigInt,
+};
+
+use crate::validation::{JsonInvalidObjectError, JsonInvalidPropertyError};
+use crate::*;
 
 fn integer(value: i32) -> Object {
     Object::new_integer(BigInt::from(value))

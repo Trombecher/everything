@@ -14,6 +14,7 @@ path = "src/main.rs"
 everything = { path = "../everything" }
 everything_db = { path = "../everything_db" }
 everything_dsl = { path = "../everything_dsl" }
+everything_wire = { path = "../everything_wire" }
 ulid = "3.0.0"
 axum = "0.8.9"
 tokio = { version = "1.54.1", features = [

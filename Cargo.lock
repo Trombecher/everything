@@ -200,6 +200,7 @@ dependencies = [
  "everything",
  "everything_db",
  "everything_dsl",
+ "everything_wire",
  "reqwest",
  "serde",
  "serde_json",
@@ -208,6 +209,15 @@ dependencies = [
  "tokio-stream",
  "tower-http 0.7.1",
  "ulid",
+]
+
+[[package]]
+name = "everything_wire"
+version = "0.1.0"
+dependencies = [
+ "everything",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

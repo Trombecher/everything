@@ -46,7 +46,7 @@ pub enum JsonObject {
 }
 
 /// The JSON representation of a request to query construction values.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JsonConstructionValuesRequest {
     pub object: JsonObject,
