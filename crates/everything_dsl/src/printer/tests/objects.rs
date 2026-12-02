@@ -24,6 +24,33 @@ fn prints_atoms() {
 }
 
 #[test]
+fn definitions_do_not_shadow_builtin_names_when_printing() {
+    let mut aliases = Aliases::with_known_atoms();
+    // `x` sorts before `zero`, but the built-in name still wins.
+    aliases.insert("x", Atom::ZERO.into()).unwrap();
+
+    assert_eq!(aliases.get("x"), Some(&Atom::ZERO.into()));
+    assert_eq!(print_object(&Atom::ZERO.into(), &aliases), "zero");
+}
+
+#[test]
+fn prints_definition_names_for_objects_without_a_builtin_name() {
+    let mut aliases = Aliases::with_known_atoms();
+    aliases.insert("x", Atom(42).into()).unwrap();
+
+    assert_eq!(print_object(&Atom(42).into(), &aliases), "x");
+}
+
+#[test]
+fn prints_the_alphabetically_first_definition_name() {
+    let mut aliases = Aliases::with_known_atoms();
+    aliases.insert("zeta", Atom(42).into()).unwrap();
+    aliases.insert("alpha", Atom(42).into()).unwrap();
+
+    assert_eq!(print_object(&Atom(42).into(), &aliases), "alpha");
+}
+
+#[test]
 fn prints_data() {
     for source in [
         "1",

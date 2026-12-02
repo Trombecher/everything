@@ -17,10 +17,11 @@ use crate::{
 
 /// The result of compiling a document: its value and the aliases it defines.
 ///
-/// `aliases` is the alias table the document was compiled against, extended by
-/// the definitions of the document itself. Later definitions shadow earlier
-/// ones and entries of the table, so the table is the one a later document
-/// should be compiled against.
+/// `aliases` is the supplied alias table with the definitions of the document
+/// added to it. Built-in names remain reserved and are never shadowed: a
+/// definition cannot replace a built-in name, and a built-in atom always prints
+/// with its built-in name. Since later documents are compiled against this
+/// table, names defined by this document remain available to them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parsed<T> {
     /// The value the document denotes.

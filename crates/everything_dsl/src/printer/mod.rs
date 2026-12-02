@@ -89,7 +89,14 @@ impl<'a> Printer<'a> {
     fn new(aliases: &'a Aliases) -> Self {
         let mut by_object = BTreeMap::new();
 
-        for (name, object) in aliases.iter() {
+        // Built-in names are canonical: they are seeded first so a definition
+        // that gives a built-in atom another name cannot change its printing.
+        // Within each source, the ascending name order picks the first name.
+        for (name, object) in aliases.builtins() {
+            by_object.entry(object.clone()).or_insert(name);
+        }
+
+        for (name, object) in aliases.definitions() {
             by_object.entry(object.clone()).or_insert(name);
         }
 
