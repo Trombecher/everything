@@ -151,6 +151,24 @@ async fn evaluate_prints_the_object() {
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn evaluate_prints_with_the_request_local_alias() {
+    let server = TestServer::start().await;
+
+    let aliased = run(&server.url(), &["evaluate", "x = @7\nliteral x"], None).await;
+
+    assert!(aliased.success(), "the stderr is {}", aliased.stderr);
+    assert_eq!(aliased.stdout, "x\n");
+
+    // A single-line expression without definitions still prints the atom id.
+    let plain = run(&server.url(), &["evaluate", "literal @7"], None).await;
+
+    assert!(plain.success(), "the stderr is {}", plain.stderr);
+    assert_eq!(plain.stdout, "@7\n");
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn change_statements_reads_standard_input() {
     let server = TestServer::start().await;
 

@@ -38,10 +38,10 @@ fn build() -> Knowledge {
 /// The optional, opinionated base knowledge that names all built-in atoms.
 ///
 /// This is a superset of [`BASE`] that is not required for validity. It also
-/// declares `name` and `parameter_name` so that aliases and parameter display
+/// declares `name` and `parameter_name` so that names and parameter display
 /// names can be stored as knowledge.
 ///
-/// Names are aliases: an atom may have multiple names, and consumers must
-/// handle collisions and missing names. The base is opt-in; it is not the
-/// default for new knowledge.
+/// A name is data, not an alias: it records a text for an atom and does not
+/// participate in alias resolution or printing. An atom may have several
+/// names. The base is opt-in; it is not the default for new knowledge.
 pub static BASE_WITH_NAMES: LazyLock<Knowledge> = LazyLock::new(build);
