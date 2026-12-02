@@ -37,16 +37,3 @@ impl<S: Send + Sync> FromRequestParts<S> for ObjectFormat {
         }
     }
 }
-
-/// The content type of every DSL response.
-pub const TEXT_CONTENT_TYPE: &str = "text/plain; charset=utf-8";
-
-/// The header that reports whether an evaluation produced an object or an
-/// iterator, or the kind of a paged response.
-pub const KIND_HEADER: &str = "x-everything-kind";
-
-/// The header that carries the token of a lazy set iterator.
-pub const TOKEN_HEADER: &str = "x-everything-token";
-
-/// The header that reports whether a lazy set iterator is exhausted.
-pub const EXHAUSTED_HEADER: &str = "x-everything-exhausted";

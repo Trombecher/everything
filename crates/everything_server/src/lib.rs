@@ -9,7 +9,7 @@ mod tests;
 mod wire;
 
 pub use base_knowledge::BaseKnowledge;
-pub use wire::JsonObject;
+pub use wire::{DslEvaluateResponse, DslIteratorPage, DslValues, JsonObject};
 
 use std::{
     collections::{BTreeMap, BTreeSet},

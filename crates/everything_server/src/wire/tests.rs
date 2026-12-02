@@ -45,6 +45,43 @@ fn evaluate_responses_are_tagged() {
 
     assert_eq!(iterator["kind"], "iterator");
     assert_eq!(iterator["token"], 7);
+
+    // The Agent Text representation has the same shape, only the payload type
+    // differs.
+    let dsl_object = serde_json::to_value(DslEvaluateResponse::Object {
+        object: "3".to_owned(),
+    })
+    .expect("the response serializes");
+
+    assert_eq!(dsl_object["kind"], "object");
+    assert_eq!(dsl_object["object"], "3");
+
+    let dsl_iterator = serde_json::to_value(DslEvaluateResponse::Iterator { token: 7 })
+        .expect("the response serializes");
+
+    assert_eq!(dsl_iterator["kind"], "iterator");
+    assert_eq!(dsl_iterator["token"], 7);
+}
+
+#[test]
+fn dsl_pages_and_values_carry_agent_text_in_a_field() {
+    let page = serde_json::to_value(DslIteratorPage {
+        objects: "{1, 2}".to_owned(),
+        exhausted: true,
+    })
+    .expect("the page serializes");
+
+    assert_eq!(
+        page,
+        serde_json::json!({"objects": "{1, 2}", "exhausted": true})
+    );
+
+    let values = serde_json::to_value(DslValues {
+        values: "{1, 2}".to_owned(),
+    })
+    .expect("the values serialize");
+
+    assert_eq!(values, serde_json::json!({"values": "{1, 2}"}));
 }
 
 #[test]

@@ -9,9 +9,7 @@ use tempfile::TempDir;
 use tower_http::cors::CorsLayer;
 
 const TEXT_CONTENT_TYPE: &str = "text/plain; charset=utf-8";
-const KIND_HEADER: &str = "x-everything-kind";
-const TOKEN_HEADER: &str = "x-everything-token";
-const EXHAUSTED_HEADER: &str = "x-everything-exhausted";
+const JSON_CONTENT_TYPE: &str = "application/json";
 
 /// An isolated knowledge server with its own temporary knowledge base.
 struct TestServer {
@@ -126,13 +124,24 @@ fn content_type(response: &Response) -> String {
         .to_owned()
 }
 
-fn header(response: &Response, name: &str) -> String {
+async fn json_body(response: Response) -> Value {
     response
-        .headers()
-        .get(name)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_else(|| panic!("the response has the `{name}` header"))
-        .to_owned()
+        .json::<Value>()
+        .await
+        .expect("the response is JSON")
+}
+
+/// The response must not carry any transport metadata in custom headers.
+fn assert_no_custom_headers(response: &Response) {
+    for name in response.headers().keys() {
+        assert!(
+            !name
+                .as_str()
+                .to_ascii_lowercase()
+                .starts_with("x-everything-"),
+            "the response carries the custom header `{name}`"
+        );
+    }
 }
 
 fn sorted_integer_values(response: &Value) -> Vec<String> {
@@ -162,9 +171,11 @@ async fn evaluates_an_object_document() {
         .await;
 
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(content_type(&response), TEXT_CONTENT_TYPE);
-    assert_eq!(header(&response, KIND_HEADER), "object");
-    assert_eq!(response.text().await.expect("the body is readable"), "3");
+    assert_eq!(content_type(&response), JSON_CONTENT_TYPE);
+    assert_eq!(
+        json_body(response).await,
+        json!({"kind": "object", "object": "3"})
+    );
 
     server.shutdown().await;
 }
@@ -183,11 +194,8 @@ async fn reads_values_and_writes_a_knowledge_document() {
 
     let response = server.post_text("/api/v1/valuesOf?format=dsl", "@1").await;
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(content_type(&response), TEXT_CONTENT_TYPE);
-    assert_eq!(
-        response.text().await.expect("the body is readable"),
-        "{1, 2}"
-    );
+    assert_eq!(content_type(&response), JSON_CONTENT_TYPE);
+    assert_eq!(json_body(response).await, json!({"values": "{1, 2}"}));
 
     // The same document is idempotent.
     let response = server
@@ -212,7 +220,7 @@ async fn reads_values_and_writes_a_knowledge_document() {
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
 
     let response = server.post_text("/api/v1/valuesOf?format=dsl", "@1").await;
-    assert_eq!(response.text().await.expect("the body is readable"), "{2}");
+    assert_eq!(json_body(response).await, json!({"values": "{2}"}));
 
     server.shutdown().await;
 }
@@ -268,10 +276,11 @@ async fn uses_names_from_the_knowledge_as_aliases() {
     let response = server
         .post_text("/api/v1/valuesOf?format=dsl", "person")
         .await;
-    let body = response.text().await.expect("the body is readable");
+    let body = json_body(response).await;
+    let values = body["values"].as_str().expect("the values are a string");
 
-    assert!(body.contains('7'), "the body is {body}");
-    assert!(body.contains("person"), "the body is {body}");
+    assert!(values.contains('7'), "the values are {values}");
+    assert!(values.contains("person"), "the values are {values}");
 
     server.shutdown().await;
 }
@@ -301,10 +310,8 @@ async fn reads_construction_values_from_a_list() {
         .await;
 
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        response.text().await.expect("the body is readable"),
-        r#"{"a"}"#
-    );
+    assert_eq!(content_type(&response), JSON_CONTENT_TYPE);
+    assert_eq!(json_body(response).await, json!({"values": r#"{"a"}"#}));
 
     server.shutdown().await;
 }
@@ -323,39 +330,65 @@ async fn pages_a_lazy_iterator_in_dsl() {
         .await;
 
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(header(&response, KIND_HEADER), "iterator");
-    let token = header(&response, TOKEN_HEADER);
-    assert!(
-        response
-            .text()
-            .await
-            .expect("the body is readable")
-            .is_empty()
-    );
+    assert_eq!(content_type(&response), JSON_CONTENT_TYPE);
+    let body = json_body(response).await;
+    assert_eq!(body["kind"], "iterator");
+    let token = body["token"].as_u64().expect("the token is a number");
 
     let response = server
         .post_json(
             "/api/v1/iteratorValues?format=dsl",
-            &json!({"token": token.parse::<u64>().expect("the token is a number"), "limit": 10}),
+            &json!({"token": token, "limit": 10}),
         )
         .await;
 
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(content_type(&response), TEXT_CONTENT_TYPE);
-    assert_eq!(header(&response, EXHAUSTED_HEADER), "true");
+    assert_eq!(content_type(&response), JSON_CONTENT_TYPE);
     assert_eq!(
-        response.text().await.expect("the body is readable"),
-        "{1, 2}"
+        json_body(response).await,
+        json!({"objects": "{1, 2}", "exhausted": true})
     );
 
     // The iterator is deleted when the exhausted page is returned.
     let response = server
         .post_json(
             "/api/v1/iteratorValues?format=dsl",
-            &json!({"token": token.parse::<u64>().expect("the token is a number"), "limit": 10}),
+            &json!({"token": token, "limit": 10}),
         )
         .await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn carries_no_transport_metadata_in_headers() {
+    let server = TestServer::start_with(|knowledge| {
+        seed_base_knowledge(knowledge, BaseKnowledge::Base).expect("the base knowledge is seeded");
+    })
+    .await;
+
+    add_integers(&server, Atom(1), &[1]).await;
+
+    let response = server.post_text("/api/v1/valuesOf?format=dsl", "@1").await;
+    assert_no_custom_headers(&response);
+
+    let response = server
+        .post_text("/api/v1/evaluate?format=dsl", "properties_of(literal @1)")
+        .await;
+    assert_no_custom_headers(&response);
+
+    let token = json_body(response).await["token"]
+        .as_u64()
+        .expect("the token is a number");
+
+    let response = server
+        .post_json(
+            "/api/v1/iteratorValues?format=dsl",
+            &json!({"token": token, "limit": 10}),
+        )
+        .await;
+    assert_no_custom_headers(&response);
 
     server.shutdown().await;
 }

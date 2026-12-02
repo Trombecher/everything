@@ -8,7 +8,7 @@ use axum::{
     Json,
     body::{Body, Bytes},
     extract::State,
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
 use everything::{
@@ -25,10 +25,9 @@ use crate::{
     WebServerState,
     evaluate::Evaluation,
     wire::{
-        EXHAUSTED_HEADER, JsonChangeStatementsRequest, JsonConstructionValuesRequest,
-        JsonEvaluateResponse, JsonIteratorPage, JsonIteratorRequest, JsonIteratorToken, JsonObject,
-        JsonValidationEvent, JsonValidationResponse, KIND_HEADER, ObjectFormat, TEXT_CONTENT_TYPE,
-        TOKEN_HEADER,
+        DslEvaluateResponse, DslIteratorPage, DslValues, JsonChangeStatementsRequest,
+        JsonConstructionValuesRequest, JsonEvaluateResponse, JsonIteratorPage, JsonIteratorRequest,
+        JsonIteratorToken, JsonObject, JsonValidationEvent, JsonValidationResponse, ObjectFormat,
     },
 };
 
@@ -66,7 +65,10 @@ pub async fn properties_of_object(
                 .collect::<Vec<_>>(),
         )
         .into_response(),
-        ObjectFormat::Dsl => text_response(&print_values(&properties, &aliases)),
+        ObjectFormat::Dsl => Json(DslValues {
+            values: print_values(&properties, &aliases),
+        })
+        .into_response(),
     })
 }
 
@@ -102,7 +104,10 @@ pub async fn construction_values_of_object(
         ObjectFormat::Json => {
             Json(values.into_iter().map(JsonObject::from).collect::<Vec<_>>()).into_response()
         }
-        ObjectFormat::Dsl => text_response(&print_values(&values, &aliases)),
+        ObjectFormat::Dsl => Json(DslValues {
+            values: print_values(&values, &aliases),
+        })
+        .into_response(),
     })
 }
 
@@ -112,9 +117,9 @@ pub async fn construction_values_of_object(
 /// If the result is a lazily computed set, the server stores an iterator for it
 /// and returns a token instead of materializing the whole set.
 ///
-/// In DSL mode the result object is the body and its kind is reported in the
-/// [`KIND_HEADER`] header. An iterator has no body; its token is reported in the
-/// [`TOKEN_HEADER`] header.
+/// The response is JSON in both formats. Only the payload type differs: in DSL
+/// mode the result object or the page is the printed Agent Text instead of the
+/// lossless JSON representation.
 pub async fn evaluate_object(
     State(state): State<Arc<WebServerState>>,
     format: ObjectFormat,
@@ -130,10 +135,10 @@ pub async fn evaluate_object(
                 object: object.into(),
             })
             .into_response(),
-            ObjectFormat::Dsl => dsl_response(
-                &[(KIND_HEADER, "object".to_owned())],
-                print_object(&object, &aliases),
-            ),
+            ObjectFormat::Dsl => Json(DslEvaluateResponse::Object {
+                object: print_object(&object, &aliases),
+            })
+            .into_response(),
         },
         Evaluation::Iterator(iterator) => {
             let token = state.insert_lazy_iterator(iterator).await;
@@ -141,13 +146,7 @@ pub async fn evaluate_object(
                 ObjectFormat::Json => {
                     Json(JsonEvaluateResponse::Iterator { token }).into_response()
                 }
-                ObjectFormat::Dsl => dsl_response(
-                    &[
-                        (KIND_HEADER, "iterator".to_owned()),
-                        (TOKEN_HEADER, token.to_string()),
-                    ],
-                    String::new(),
-                ),
+                ObjectFormat::Dsl => Json(DslEvaluateResponse::Iterator { token }).into_response(),
             }
         }
     };
@@ -158,8 +157,8 @@ pub async fn evaluate_object(
 /// Returns the next page of a lazy set iterator.
 ///
 /// The request body is JSON in both formats because it carries no object data.
-/// In DSL mode the values are the body and [`EXHAUSTED_HEADER`] reports whether
-/// the iterator has no more values.
+/// In DSL mode the page is the printed Agent Text and `exhausted` reports
+/// whether the iterator has no more values.
 pub async fn iterator_values(
     State(state): State<Arc<WebServerState>>,
     format: ObjectFormat,
@@ -186,13 +185,11 @@ pub async fn iterator_values(
             let knowledge = state.knowledge().await;
             let aliases = Aliases::with_knowledge(&knowledge);
 
-            dsl_response(
-                &[(
-                    EXHAUSTED_HEADER,
-                    if page.exhausted { "true" } else { "false" }.to_owned(),
-                )],
-                print_values(&page.objects, &aliases),
-            )
+            Json(DslIteratorPage {
+                objects: print_values(&page.objects, &aliases),
+                exhausted: page.exhausted,
+            })
+            .into_response()
         }
     })
 }
@@ -378,28 +375,6 @@ fn print_values(values: &[Object], aliases: &Aliases) -> String {
         &Object::Composite(Composite::from_set_items(values)),
         aliases,
     )
-}
-
-fn text_response(body: &str) -> Response {
-    ([(header::CONTENT_TYPE, TEXT_CONTENT_TYPE)], body.to_owned()).into_response()
-}
-
-fn dsl_response(headers: &[(&'static str, String)], body: String) -> Response {
-    let mut map = HeaderMap::new();
-
-    map.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static(TEXT_CONTENT_TYPE),
-    );
-
-    for (name, value) in headers {
-        map.insert(
-            HeaderName::from_static(name),
-            HeaderValue::from_str(value).expect("a header value is valid"),
-        );
-    }
-
-    (map, body).into_response()
 }
 
 fn internal_error(error: impl std::fmt::Display) -> (StatusCode, String) {

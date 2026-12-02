@@ -35,11 +35,21 @@ format     ?format=dsl   Agent Text Format
 
 - The query parameter selects the format. `Content-Type` is ignored for that
   decision.
-- In DSL mode an object payload is raw `text/plain; charset=utf-8`. Do **not**
-  JSON-escape a multi-line knowledge document: the escaping costs tokens and is
-  a common source of malformed requests.
+- In DSL mode a **request** body is raw `text/plain; charset=utf-8`: one object
+  document, one knowledge document, or one list. Do **not** JSON-escape a
+  multi-line knowledge document: the escaping costs tokens and is a common
+  source of malformed requests.
+- In DSL mode a **response** body is JSON, like the JSON format. Only the
+  payload differs: object text is a string in `object` or `values` instead of
+  the lossless JSON representation. `serde_json` leaves `⟨`, `⟩`, `··`, and
+  `|->` unescaped, so only quotes and backslashes of text atoms are escaped.
+- There are no custom headers. Everything a client needs is in the body: `kind`
+  separates an `object` from an `iterator`, `token` addresses an iterator, and
+  `exhausted` marks the last page.
 - `format=dsl` is optional per request. The JSON endpoints keep working
-  unchanged.
+  unchanged. The asymmetry is deliberate: requests are raw text because the
+  author would have to escape them, responses are JSON because a tool can
+  unwrap them before an agent reads them.
 - The text is UTF-8 and uses `⟨`, `⟩`, `··`, and `|->`; these have no ASCII
   alternatives.
 
@@ -47,25 +57,15 @@ The examples below assume a server seeded with `--base-with-names`, so every
 built-in atom can be written by name. Without names the server still accepts
 `@<id>` for every atom.
 
-### Headers
-
-| header | direction | meaning |
-| --- | --- | --- |
-| `X-Everything-Kind` | response | `object` or `iterator` for `evaluate` |
-| `X-Everything-Token` | response | iterator token when the kind is `iterator` |
-| `X-Everything-Exhausted` | response | `true`/`false` for an `iteratorValues` page |
-
-Header names are case-insensitive.
-
 ## Endpoints
 
 | endpoint | request | response |
 | --- | --- | --- |
-| `POST evaluate` | one object document | object text, or an iterator token |
-| `POST valuesOf` | one object document | set of its properties |
-| `POST constructionValues` | list `[object, constructor]` | set of matching values |
+| `POST evaluate` | one object document | `{"kind":"object","object":…}` or `{"kind":"iterator","token":…}` |
+| `POST valuesOf` | one object document | `{"values":…}` |
+| `POST constructionValues` | list `[object, constructor]` | `{"values":…}` |
 | `POST changeStatements` | knowledge document | `204 No Content` |
-| `POST iteratorValues` | JSON `{token, skip?, limit}` | set page |
+| `POST iteratorValues` | JSON `{token, skip?, limit}` | `{"objects":…,"exhausted":…}` |
 | `POST deleteIterator` | JSON `{token}` | `204 No Content` |
 | `GET knownAtoms` | — | JSON array of decimal atom ids |
 
@@ -86,25 +86,24 @@ literal 1 + literal 2
 
 ```http
 200 OK
-Content-Type: text/plain; charset=utf-8
-X-Everything-Kind: object
+Content-Type: application/json
 
-3
+{"kind": "object", "object": "3"}
 ```
 
-A node whose result is a lazily computed set is **not** materialised. The body is
-empty and the iterator is returned by token:
+A node whose result is a lazily computed set is **not** materialised. The
+`object` field is absent and the iterator is returned by token:
 
 ```http
 200 OK
-Content-Type: text/plain; charset=utf-8
-X-Everything-Kind: iterator
-X-Everything-Token: 1
+Content-Type: application/json
+
+{"kind": "iterator", "token": 1}
 ```
 
-Always check `X-Everything-Kind` before parsing the body. A set result may arrive
-either way: `literal {1, 2}` is fully evaluated and returns as an object, while
-`map(…)` returns an iterator.
+Check `kind` before reading `object`. A set result may arrive either way:
+`literal {1, 2}` is fully evaluated and returns as an object, while `map(…)`
+returns an iterator.
 
 ### `valuesOf`
 
@@ -121,9 +120,13 @@ david
 
 ```http
 200 OK
+Content-Type: application/json
 
-{person, name ·· "david", age ·· 42}
+{"values": "{person, name ·· \"david\", age ·· 42}"}
 ```
+
+The `values` string is the canonical set. Inside a JSON string the quotes of
+text atoms are escaped; everything else passes through unchanged.
 
 The body is an **object** document, not a node document: write `david`, not
 `literal david`. The literal would be the object whose properties are queried,
@@ -150,8 +153,9 @@ literal age]` would ask about two literal nodes and return the empty set.
 
 ```http
 200 OK
+Content-Type: application/json
 
-{42}
+{"values": "{42}"}
 ```
 
 Only a two-element list is accepted; any other shape is `400 Bad Request`.
@@ -202,17 +206,16 @@ Content-Type: application/json
 
 ```http
 200 OK
-Content-Type: text/plain; charset=utf-8
-X-Everything-Exhausted: false
+Content-Type: application/json
 
-{1, 2, 3}
+{"objects": "{1, 2, 3}", "exhausted": false}
 ```
 
 - `limit` is required; `skip` defaults to `0`.
-- A page is printed as a canonical set. Item order is not significant, and an
-  empty page prints `⟨⟩`.
-- `X-Everything-Exhausted: true` means the page was the last one and the server
-  deleted the iterator. A later page with the same token is `404`.
+- `objects` is a canonical set. Item order is not significant, and an empty page
+  prints `⟨⟩`.
+- `exhausted: true` means the page was the last one and the server deleted the
+  iterator. A later page with the same token is `404`.
 - If you stop early, call `deleteIterator` so the server can release the
   snapshot.
 
@@ -336,8 +339,9 @@ david
 
 ```http
 200 OK
+Content-Type: application/json
 
-{person, name ·· "david", age ·· 42}
+{"values": "{person, name ·· \"david\", age ·· 42}"}
 ```
 
 Read only the age. `values` is a query, so the result is lazy:
@@ -350,8 +354,9 @@ values(object = literal david, constructor = literal age)
 
 ```http
 200 OK
-X-Everything-Kind: iterator
-X-Everything-Token: 1
+Content-Type: application/json
+
+{"kind": "iterator", "token": 1}
 ```
 
 ```http
@@ -361,13 +366,13 @@ POST /api/v1/iteratorValues?format=dsl
 
 ```http
 200 OK
-X-Everything-Exhausted: true
+Content-Type: application/json
 
-{42}
+{"objects": "{42}", "exhausted": true}
 ```
 
 `unwrap` demands exactly one value, so it can turn the same query into a single
-object (this one is eager and returns a normal body):
+object (this one is eager and returns an object envelope):
 
 ```http
 POST /api/v1/evaluate?format=dsl
@@ -377,9 +382,9 @@ unwrap(values(object = literal david, constructor = literal age))
 
 ```http
 200 OK
-X-Everything-Kind: object
+Content-Type: application/json
 
-42
+{"kind": "object", "object": "42"}
 ```
 
 Correct the age by replacing the statement. Removals run before additions, so

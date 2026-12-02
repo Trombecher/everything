@@ -17,9 +17,10 @@ use everything::{
 use std::str::FromStr;
 
 pub use change::JsonChangeStatementsRequest;
-pub use format::{EXHAUSTED_HEADER, KIND_HEADER, ObjectFormat, TEXT_CONTENT_TYPE, TOKEN_HEADER};
+pub use format::ObjectFormat;
 pub use iterator::{
-    JsonEvaluateResponse, JsonIteratorPage, JsonIteratorRequest, JsonIteratorToken,
+    DslEvaluateResponse, DslIteratorPage, DslValues, JsonEvaluateResponse, JsonIteratorPage,
+    JsonIteratorRequest, JsonIteratorToken,
 };
 pub use object::{JsonConstructionValuesRequest, JsonObject};
 pub use scalars::{JsonAtom, JsonInteger};
