@@ -12,7 +12,7 @@ fn rejects_unknown_aliases_with_a_suggestion() {
     let (mut aliases, knowledge) = empty();
     aliases.insert("person".to_owned(), Atom(7).into()).unwrap();
 
-    let error = crate::parse_object("persn", &aliases, &knowledge).unwrap_err();
+    let error = crate::parse_object("persn", &aliases, &knowledge, || Atom(0)).unwrap_err();
 
     assert!(error.message.contains("unknown alias"), "{error}");
     assert_eq!(error.suggestion.as_deref(), Some("did you mean `person`?"));
@@ -29,7 +29,9 @@ fn accepts_atoms_that_the_knowledge_declares_as_nodes() {
         object: property(Atom::NODE_FUNCTION, body),
     });
 
-    let object = crate::parse_object("@1 literal 2", &aliases, &knowledge).unwrap();
+    let object = crate::parse_object("@1 literal 2", &aliases, &knowledge, || Atom(0))
+        .unwrap()
+        .value;
 
     assert_eq!(
         object,
@@ -39,7 +41,8 @@ fn accepts_atoms_that_the_knowledge_declares_as_nodes() {
         ])
     );
 
-    let error = crate::parse_object("@1 literal 2", &aliases, &Knowledge::empty()).unwrap_err();
+    let error =
+        crate::parse_object("@1 literal 2", &aliases, &Knowledge::empty(), || Atom(0)).unwrap_err();
     assert!(error.message.contains("callee"), "{error}");
 }
 
@@ -47,11 +50,13 @@ fn accepts_atoms_that_the_knowledge_declares_as_nodes() {
 fn parses_node_documents() {
     let (aliases, knowledge) = empty();
 
-    let node = crate::parse_node("literal 1", &aliases, &knowledge).unwrap();
+    let node = crate::parse_node("literal 1", &aliases, &knowledge, || Atom(0))
+        .unwrap()
+        .value;
 
     assert_eq!(node.into_object(), literal(integer(1)));
 
-    let error = crate::parse_node("1", &aliases, &knowledge).unwrap_err();
+    let error = crate::parse_node("1", &aliases, &knowledge, || Atom(0)).unwrap_err();
     assert!(error.message.contains("root"), "{error}");
 }
 
@@ -66,7 +71,12 @@ fn reports_positions_in_lines_and_columns() {
 
 #[test]
 fn newline_ends_an_expression_outside_brackets() {
+    // The second logical line is a definition, not a continuation of the
+    // first expression, so `literal` is not accepted as an alias name.
     let error = parse_error("literal @1\n+ literal @2");
 
-    assert!(error.message.contains("unexpected"), "{error}");
+    assert!(
+        error.message.contains("cannot be used as an alias"),
+        "{error}"
+    );
 }

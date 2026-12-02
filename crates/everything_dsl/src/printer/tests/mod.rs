@@ -14,13 +14,15 @@ fn round_trip(source: &str) -> String {
     let aliases = Aliases::with_known_atoms();
     let knowledge = Knowledge::empty();
 
-    let object = parse_object(source, &aliases, &knowledge)
-        .unwrap_or_else(|error| panic!("could not parse {source:?}: {error}"));
+    let object = parse_object(source, &aliases, &knowledge, || Atom(0))
+        .unwrap_or_else(|error| panic!("could not parse {source:?}: {error}"))
+        .value;
 
     let text = print_object(&object, &aliases);
 
-    let again = parse_object(&text, &aliases, &knowledge)
-        .unwrap_or_else(|error| panic!("could not parse the printed {text:?}: {error}"));
+    let again = parse_object(&text, &aliases, &knowledge, || Atom(0))
+        .unwrap_or_else(|error| panic!("could not parse the printed {text:?}: {error}"))
+        .value;
 
     assert_eq!(object, again, "{source:?} printed as {text:?}");
     assert_eq!(

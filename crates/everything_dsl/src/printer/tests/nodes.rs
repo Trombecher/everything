@@ -85,7 +85,9 @@ fn prints_annotated_nodes_structurally() {
     assert!(text.starts_with('⟨'), "{text}");
     assert!(text.contains("node_add_first"), "{text}");
 
-    let again = parse_object(&text, &aliases, &Knowledge::empty()).unwrap();
+    let again = parse_object(&text, &aliases, &Knowledge::empty(), || Atom(0))
+        .unwrap()
+        .value;
     assert_eq!(add, again);
 }
 
@@ -95,12 +97,16 @@ fn aliases_apply_to_every_object() {
     let knowledge = Knowledge::empty();
     let mut aliases_with_f = aliases.clone();
 
-    let function = parse_object("$x |-> $x", &aliases, &knowledge).unwrap();
+    let function = parse_object("$x |-> $x", &aliases, &knowledge, || Atom(0))
+        .unwrap()
+        .value;
     aliases_with_f.insert("identity", function.clone()).unwrap();
 
     assert_eq!(print_object(&function, &aliases_with_f), "identity");
     assert_eq!(
-        parse_object("identity", &aliases_with_f, &knowledge).unwrap(),
+        parse_object("identity", &aliases_with_f, &knowledge, || Atom(0))
+            .unwrap()
+            .value,
         function
     );
 }
@@ -127,7 +133,12 @@ fn sugars_a_node_with_an_annotated_child() {
 
     assert!(text.contains(" * "), "{text}");
     assert!(text.starts_with('⟨'), "{text}");
-    assert_eq!(parse_object(&text, &aliases, &knowledge).unwrap(), multiply);
+    assert_eq!(
+        parse_object(&text, &aliases, &knowledge, || Atom(0))
+            .unwrap()
+            .value,
+        multiply
+    );
 }
 
 #[test]
@@ -148,7 +159,12 @@ fn prints_functions_with_unusable_parameter_names_structurally() {
 
     assert!(text.starts_with('⟨'), "{text}");
     assert!(text.contains("parameter_name"), "{text}");
-    assert_eq!(parse_object(&text, &aliases, &knowledge).unwrap(), function);
+    assert_eq!(
+        parse_object(&text, &aliases, &knowledge, || Atom(0))
+            .unwrap()
+            .value,
+        function
+    );
 }
 
 #[test]
@@ -168,5 +184,10 @@ fn prints_underscore_parameter_names() {
     let text = print_object(&function, &aliases);
 
     assert_eq!(text, "$_ |-> $_");
-    assert_eq!(parse_object(&text, &aliases, &knowledge).unwrap(), function);
+    assert_eq!(
+        parse_object(&text, &aliases, &knowledge, || Atom(0))
+            .unwrap()
+            .value,
+        function
+    );
 }

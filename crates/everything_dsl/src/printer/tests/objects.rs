@@ -172,7 +172,9 @@ fn prints_zero_as_an_atom() {
     let aliases = Aliases::with_known_atoms();
     let knowledge = Knowledge::empty();
 
-    let object = parse_object("0", &aliases, &knowledge).unwrap();
+    let object = parse_object("0", &aliases, &knowledge, || Atom(0))
+        .unwrap()
+        .value;
     assert_eq!(print_object(&object, &aliases), "zero");
 
     let bare = Aliases::new();
@@ -186,7 +188,9 @@ fn parses_and_prints_multi_line_collections() {
 
     let source = "⟨\n    literal 1,\n    literal 2\n⟩";
 
-    let object = parse_object(source, &aliases, &knowledge).unwrap();
+    let object = parse_object(source, &aliases, &knowledge, || Atom(0))
+        .unwrap()
+        .value;
     assert_eq!(print_object(&object, &aliases), "⟨literal 1, literal 2⟩");
 }
 
@@ -202,8 +206,12 @@ fn quoted_and_unquoted_additions_are_different_objects() {
     let aliases = Aliases::with_known_atoms();
     let knowledge = Knowledge::empty();
 
-    let quoted = parse_object("literal (1 + 2)", &aliases, &knowledge).unwrap();
-    let unquoted = parse_object("literal 1 + literal 2", &aliases, &knowledge).unwrap();
+    let quoted = parse_object("literal (1 + 2)", &aliases, &knowledge, || Atom(0))
+        .unwrap()
+        .value;
+    let unquoted = parse_object("literal 1 + literal 2", &aliases, &knowledge, || Atom(0))
+        .unwrap()
+        .value;
 
     assert_ne!(quoted, unquoted);
 }
@@ -215,8 +223,9 @@ fn round_trips_objects_with_non_node_children() {
 
     let reparse = |object: &Object| {
         let text = print_object(object, &aliases);
-        parse_object(&text, &aliases, &knowledge)
+        parse_object(&text, &aliases, &knowledge, || Atom(0))
             .unwrap_or_else(|error| panic!("printed {text:?}, which does not compile: {error}"))
+            .value
     };
 
     // An add object whose operands are plain integers, not nodes.

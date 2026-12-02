@@ -153,7 +153,7 @@ fn documentation_examples_compile_and_validate() {
                 fresh_atoms += 1;
                 Atom(FIRST_FRESH_ATOM + fresh_atoms)
             }) {
-                Ok(document) => document,
+                Ok(parsed) => parsed.value,
                 Err(error) => {
                     failures.push(format!("{}:{}: {error}", page.display(), example.line));
                     continue;

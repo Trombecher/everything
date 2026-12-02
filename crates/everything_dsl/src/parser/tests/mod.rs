@@ -7,6 +7,7 @@ use everything::{
 use crate::alias::Aliases;
 
 mod data;
+mod definitions;
 mod errors;
 mod expressions;
 mod knowledge;
@@ -17,12 +18,14 @@ fn empty() -> (Aliases, Knowledge) {
 
 fn object(source: &str) -> Object {
     let (aliases, knowledge) = empty();
-    crate::parse_object(source, &aliases, &knowledge).expect(source)
+    crate::parse_object(source, &aliases, &knowledge, || Atom(0))
+        .expect(source)
+        .value
 }
 
 fn parse_error(source: &str) -> crate::Error {
     let (aliases, knowledge) = empty();
-    crate::parse_object(source, &aliases, &knowledge).expect_err(source)
+    crate::parse_object(source, &aliases, &knowledge, || Atom(0)).expect_err(source)
 }
 
 fn property(atom: Atom, value: Object) -> Object {

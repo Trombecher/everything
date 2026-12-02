@@ -17,8 +17,9 @@ fn definitions_shadow_the_table_and_are_ordered() {
     let (mut aliases, knowledge) = empty();
     aliases.insert("x".to_owned(), Atom(1).into()).unwrap();
 
-    let document =
-        crate::parse_knowledge("x = @9\nadd x is @2", &aliases, &knowledge, || Atom(0)).unwrap();
+    let document = crate::parse_knowledge("x = @9\nadd x is @2", &aliases, &knowledge, || Atom(0))
+        .unwrap()
+        .value;
 
     assert_eq!(document.additions.len(), 1);
     assert_eq!(document.additions[0].atom, Atom(9));
@@ -35,7 +36,8 @@ fn new_generates_atoms() {
             next += 1;
             Atom(next)
         })
-        .unwrap();
+        .unwrap()
+        .value;
 
     assert_eq!(document.additions.len(), 1);
     assert_eq!(document.additions[0].atom, Atom(101));

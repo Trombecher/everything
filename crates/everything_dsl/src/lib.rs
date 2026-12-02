@@ -15,15 +15,18 @@
 //! # Example
 //!
 //! ```
-//! use everything::knowledge::Knowledge;
+//! use everything::{knowledge::Knowledge, model::Atom};
 //! use everything_dsl::{Aliases, parse_object, print_object};
 //!
 //! let aliases = Aliases::with_known_atoms();
 //! let knowledge = Knowledge::empty();
 //!
-//! let object = parse_object("literal 1 + literal 2", &aliases, &knowledge).unwrap();
+//! let parsed = parse_object("literal 1 + literal 2", &aliases, &knowledge, || Atom(0)).unwrap();
 //!
-//! assert_eq!(print_object(&object, &aliases), "literal 1 + literal 2");
+//! assert_eq!(
+//!     print_object(&parsed.value, &aliases),
+//!     "literal 1 + literal 2"
+//! );
 //! ```
 //!
 //! # Quotation
@@ -51,5 +54,5 @@ pub mod printer;
 pub use alias::Aliases;
 pub use error::{Error, InvalidAliasName, Position};
 pub use knowledge::{ChangeKind, KnowledgeDocument};
-pub use parser::{parse_knowledge, parse_node, parse_object};
+pub use parser::{Parsed, parse_knowledge, parse_node, parse_object};
 pub use printer::{print_change, print_knowledge, print_object, print_statement};

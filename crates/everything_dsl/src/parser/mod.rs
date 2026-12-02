@@ -15,6 +15,20 @@ use crate::{
     lexer::{Token, TokenKind, tokenize},
 };
 
+/// The result of compiling a document: its value and the aliases it defines.
+///
+/// `aliases` is the alias table the document was compiled against, extended by
+/// the definitions of the document itself. Later definitions shadow earlier
+/// ones and entries of the table, so the table is the one a later document
+/// should be compiled against.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Parsed<T> {
+    /// The value the document denotes.
+    pub value: T,
+    /// The definitions of the document on top of the supplied alias table.
+    pub aliases: Aliases,
+}
+
 mod binder;
 mod build;
 mod construct;
@@ -36,7 +50,12 @@ const PREC_COMPARE: u8 = 6;
 const PREC_ADD: u8 = 7;
 const PREC_MULTIPLY: u8 = 8;
 
-/// Compiles an object document: any expression.
+/// Compiles an object document: optional alias definitions followed by any
+/// expression.
+///
+/// `fresh_atom` supplies the identifiers for `%alias% = new`. Generation is a
+/// tooling concern; the identifier must be a `u128` that is unique among what
+/// the tool considers fresh.
 ///
 /// # Errors
 ///
@@ -45,35 +64,39 @@ pub fn parse_object(
     source: &str,
     aliases: &Aliases,
     knowledge: &Knowledge,
-) -> Result<Object, Error> {
+    mut fresh_atom: impl FnMut() -> Atom,
+) -> Result<Parsed<Object>, Error> {
     let tokens = tokenize(source)?;
     let mut parser = Parser::new(&tokens, aliases, knowledge);
+    let (object, _) = parser.parse_document(&mut fresh_atom)?;
 
-    parser.skip_newlines();
-    let object = parser.parse_expression()?;
-    parser.skip_newlines();
-    parser.expect_eof()?;
-
-    Ok(object)
+    Ok(parser.with_aliases(object))
 }
 
-/// Compiles a node document: an expression whose root must be a node.
+/// Compiles a node document: optional alias definitions followed by an
+/// expression whose root must be a node.
+///
+/// `fresh_atom` supplies the identifiers for `%alias% = new`. Generation is a
+/// tooling concern; the identifier must be a `u128` that is unique among what
+/// the tool considers fresh.
 ///
 /// # Errors
 ///
 /// Returns [`Error`] if the document is malformed or its root is not a node.
-pub fn parse_node(source: &str, aliases: &Aliases, knowledge: &Knowledge) -> Result<Node, Error> {
+pub fn parse_node(
+    source: &str,
+    aliases: &Aliases,
+    knowledge: &Knowledge,
+    mut fresh_atom: impl FnMut() -> Atom,
+) -> Result<Parsed<Node>, Error> {
     let tokens = tokenize(source)?;
     let mut parser = Parser::new(&tokens, aliases, knowledge);
+    let (object, position) = parser.parse_document(&mut fresh_atom)?;
 
-    parser.skip_newlines();
-    let position = parser.position();
-    let object = parser.parse_expression()?;
-    parser.skip_newlines();
-    parser.expect_eof()?;
+    let node = Node::new(&object, knowledge)
+        .map_err(|source| Error::new(position, format!("the root must be a node: {source}")))?;
 
-    Node::new(&object, knowledge)
-        .map_err(|source| Error::new(position, format!("the root must be a node: {source}")))
+    Ok(parser.with_aliases(node))
 }
 
 /// Compiles a knowledge document: a sequence of `add`, `remove`, and
@@ -91,7 +114,7 @@ pub fn parse_knowledge(
     aliases: &Aliases,
     knowledge: &Knowledge,
     mut fresh_atom: impl FnMut() -> Atom,
-) -> Result<KnowledgeDocument, Error> {
+) -> Result<Parsed<KnowledgeDocument>, Error> {
     let tokens = tokenize(source)?;
     let mut parser = Parser::new(&tokens, aliases, knowledge);
     let mut document = KnowledgeDocument::default();
@@ -104,7 +127,7 @@ pub fn parse_knowledge(
         parser.skip_newlines();
     }
 
-    Ok(document)
+    Ok(parser.with_aliases(document))
 }
 
 struct Parser<'a> {
@@ -132,6 +155,51 @@ impl<'a> Parser<'a> {
             bindings: Vec::new(),
             quoted: false,
         }
+    }
+
+    /// Parses an object or node document: optional alias definitions followed
+    /// by exactly one expression.
+    ///
+    /// A document with one logical line is always the expression, which keeps
+    /// `x = 1` an equality. With more than one logical line, every line except
+    /// the last is a definition.
+    ///
+    /// Returns the root object and the position where it starts.
+    fn parse_document(
+        &mut self,
+        fresh_atom: &mut impl FnMut() -> Atom,
+    ) -> Result<(Object, Position), Error> {
+        let definitions = logical_line_count(self.tokens).saturating_sub(1);
+
+        self.skip_newlines();
+
+        for _ in 0..definitions {
+            self.parse_definition(fresh_atom)?;
+            self.expect_line_end()?;
+            self.skip_newlines();
+        }
+
+        let position = self.position();
+        let object = self.parse_expression()?;
+        self.skip_newlines();
+        self.expect_eof()?;
+
+        Ok((object, position))
+    }
+
+    /// Returns `value` together with the alias table extended by the
+    /// definitions of this document.
+    fn with_aliases<T>(&self, value: T) -> Parsed<T> {
+        let mut aliases = self.aliases.clone();
+
+        for (name, object) in &self.definitions {
+            // Definitions are validated while they are parsed. An invalid name
+            // cannot appear here; if it did, leaving the table unchanged is the
+            // only defensible outcome.
+            let _ = aliases.insert(name.clone(), object.clone());
+        }
+
+        Parsed { value, aliases }
     }
 
     fn token(&self) -> &'a Token {
@@ -214,4 +282,28 @@ impl<'a> Parser<'a> {
             _ => Err(self.error("expected the end of the line")),
         }
     }
+}
+
+/// The number of non-empty logical lines in `tokens`.
+///
+/// The lexer emits a [`TokenKind::Newline`] only at bracket depth zero, so it
+/// separates logical lines; a newline inside brackets is whitespace and part of
+/// the surrounding line.
+fn logical_line_count(tokens: &[Token]) -> usize {
+    let mut count = 0;
+    let mut in_line = false;
+
+    for token in tokens {
+        match token.kind {
+            TokenKind::Newline => in_line = false,
+            TokenKind::EndOfFile => {}
+            _ if !in_line => {
+                count += 1;
+                in_line = true;
+            }
+            _ => {}
+        }
+    }
+
+    count
 }

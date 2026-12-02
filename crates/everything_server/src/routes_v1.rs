@@ -249,6 +249,7 @@ pub async fn change_statements(
             let source = text_body(&body)?;
             let document =
                 parse_knowledge(source, &aliases, &knowledge, || Atom(Ulid::generate().0))
+                    .map(|parsed| parsed.value)
                     .map_err(|error| dsl_error(source, &error))?;
 
             state
@@ -276,7 +277,9 @@ fn input_object(
         ObjectFormat::Dsl => {
             let source = text_body(body)?;
 
-            parse_object(source, aliases, knowledge).map_err(|error| dsl_error(source, &error))
+            parse_object(source, aliases, knowledge, || Atom(Ulid::generate().0))
+                .map(|parsed| parsed.value)
+                .map_err(|error| dsl_error(source, &error))
         }
     }
 }

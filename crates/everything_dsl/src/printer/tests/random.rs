@@ -98,8 +98,9 @@ fn round_trips_random_objects() {
     for _ in 0..1000 {
         let object = random_object(&mut rng, 4);
         let text = print_object(&object, &aliases);
-        let reparsed = parse_object(&text, &aliases, &knowledge)
-            .unwrap_or_else(|error| panic!("printed {text:?}, which does not compile: {error}"));
+        let reparsed = parse_object(&text, &aliases, &knowledge, || Atom(0))
+            .unwrap_or_else(|error| panic!("printed {text:?}, which does not compile: {error}"))
+            .value;
 
         assert_eq!(object, reparsed, "printed as {text:?}");
         assert_eq!(text, print_object(&reparsed, &aliases), "not canonical");
@@ -178,13 +179,15 @@ fn round_trips_random_nodes() {
         let object = node.into_object();
 
         let text = print_object(&object, &aliases);
-        let reparsed = parse_object(&text, &aliases, &knowledge)
-            .unwrap_or_else(|error| panic!("printed {text:?}, which does not compile: {error}"));
+        let reparsed = parse_object(&text, &aliases, &knowledge, || Atom(0))
+            .unwrap_or_else(|error| panic!("printed {text:?}, which does not compile: {error}"))
+            .value;
 
         assert_eq!(object, reparsed, "printed as {text:?}");
 
-        let node = parse_node(&text, &aliases, &knowledge)
-            .unwrap_or_else(|error| panic!("printed {text:?}, which is not a node: {error}"));
+        let node = parse_node(&text, &aliases, &knowledge, || Atom(0))
+            .unwrap_or_else(|error| panic!("printed {text:?}, which is not a node: {error}"))
+            .value;
 
         assert_eq!(object, node.into_object(), "printed as {text:?}");
     }

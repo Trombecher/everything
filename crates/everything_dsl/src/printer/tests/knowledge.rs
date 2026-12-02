@@ -13,7 +13,8 @@ fn prints_statements_and_documents() {
         &knowledge,
         || Atom(0),
     )
-    .unwrap();
+    .unwrap()
+    .value;
 
     assert_eq!(
         print_knowledge(&document, &aliases),
@@ -49,12 +50,15 @@ add david is born ·· ⟨date_time ·· 1700000000⟩
         next += 1;
         Atom(next)
     })
-    .unwrap();
+    .unwrap()
+    .value;
 
     assert_eq!(document.additions.len(), 4);
 
     let printed = print_knowledge(&document, &aliases);
-    let reparsed = parse_knowledge(&printed, &aliases, &knowledge, || Atom(0)).unwrap();
+    let reparsed = parse_knowledge(&printed, &aliases, &knowledge, || Atom(0))
+        .unwrap()
+        .value;
 
     assert_eq!(document, reparsed);
 }
