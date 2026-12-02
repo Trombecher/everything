@@ -19,3 +19,9 @@ If you use module nesting, prefer to use files. For that please use the alternat
 Do not write "inline" `mod tests { ... }` test modules within the source file of the code to be tested. Tests shall be written in their own `tests.rs` file **with the parent module being the code to test**. To accomplish this, you may need to move the module to be tested, e.g. `<module>.rs`, to its own folder, i.e. into `<module>/mod.rs`, with the test module living at `module/tests.rs`.
 
 The test module shall be declared as `#[cfg(test)]` in `<module>/mod.rs`.
+
+## Using the Knowledge Server
+
+When a knowledge server is running, start with `everything_client agent-context`
+and use the CLI instead of inventing HTTP requests. The client is documented in
+`docs/agent/client.md`; the endpoints it wraps are in `docs/agent/README.md`.

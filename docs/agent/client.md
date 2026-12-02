@@ -1,0 +1,456 @@
+# Using everything_client
+
+`everything_client` is a small command-line client for the Everything knowledge
+server. It speaks the same `/api/v1` endpoints as any other client, but it needs
+no knowledge of the server internals and no parser of its own. The DSL is the
+default output: the client sends raw
+[Agent Text Format](../spec/Agent%20Text%20Format.md) for the four document
+endpoints and unwraps the JSON response envelope into Agent Text output.
+`--format json` exchanges the lossless JSON representation instead.
+
+```
+MCP client or agent  →  shell  →  everything_client  →  HTTP  →  knowledge_server
+```
+
+The client is a convenience wrapper, not a second protocol. The
+[protocol guide](README.md) describes the endpoints; this page describes the
+CLI.
+
+## Install
+
+From a checkout of the workspace:
+
+```sh
+cargo install --path crates/everything_client
+# or
+cargo build --release -p everything_client
+```
+
+`cargo install` puts `everything_client` on `PATH`. A release build leaves the
+binary at `target/release/everything_client`. During development, run it through
+Cargo instead of building first:
+
+```sh
+cargo run -p everything_client -- agent-context
+```
+
+The `--` separates Cargo's arguments from the client's.
+
+## Start the server
+
+The client talks to a running server. Create and serve a knowledge base with
+names for the built-in atoms:
+
+```sh
+knowledge_server knowledge.everything --create --base-with-names --port 3000
+# or, from a fresh checkout where the binary is not installed
+cargo run -p everything_server -- knowledge.everything --create --base-with-names --port 3000
+```
+
+The client defaults to `http://127.0.0.1:3000`. Override the address with
+`--server URL` or the `EVERYTHING_SERVER` environment variable; the command-line
+option wins. A base URL may be an origin such as `http://localhost:8080`, the
+API root `http://localhost:8080/api/v1`, or any base path that is prefixed to
+the API routes. An empty value falls back to the default.
+
+## Quick start
+
+Print the onboarding card. It is local and needs no server:
+
+```sh
+everything_client agent-context
+```
+
+Evaluate an expression:
+
+```sh
+everything_client evaluate 'literal 1 + literal 2'
+```
+
+```text
+3
+```
+
+Create the property classes and a person. This sends one knowledge document
+through a heredoc, which keeps the DSL readable and out of the shell's quoting
+rules:
+
+```sh
+everything_client change-statements <<'EOF'
+person = new
+age = new
+david = new
+add person is name ·· "person"
+add age is name ·· "age"
+add david is name ·· "david"
+add person is non_constructed_property ·· ($s |-> literal true)
+add age is property_constructor ·· ($s |-> $v |-> is_integer($v))
+add david is person
+add david is age ·· 42
+EOF
+```
+
+```text
+ok
+```
+
+Read the properties of the new atom:
+
+```sh
+everything_client values-of david
+```
+
+```text
+{person, name ·· "david", age ·· 42}
+```
+
+Read the values under one constructor. `construction-values` takes the full
+`[object, constructor]` pair, so quote it as one argument:
+
+```sh
+everything_client construction-values '[david, age]'
+```
+
+```text
+{42}
+```
+
+The stored `name` statements make `person`, `age`, and `david` available to
+later requests. Without them the atoms would only be addressable by id.
+
+## Global options
+
+| option | default | meaning |
+| --- | --- | --- |
+| `--server URL` | `http://127.0.0.1:3000` | Server base URL; also `EVERYTHING_SERVER`. |
+| `--timeout SECS` | `60` | Per-request timeout; must be greater than zero. |
+| `--format dsl\|json` | `dsl` | Selects the DSL or JSON endpoint variant where one exists. |
+| `--raw` | off | Print the backend JSON response instead of unwrapped DSL output. |
+
+`--format` selects the representation for the commands whose request is an
+Agent Text document: `evaluate`, `values-of`, `construction-values`, and
+`change-statements`. In DSL mode the client sends the raw Agent Text body and
+unwraps the JSON response envelope into Agent Text output; it never receives raw
+Agent Text response bodies. JSON mode sends and receives the lossless JSON
+representation.
+
+The other endpoint commands have fixed request shapes:
+
+| command | request | `--format` effect |
+| --- | --- | --- |
+| `iterator-values` | JSON `{token, skip, limit}` | Selects the response payload only. |
+| `delete-iterator` | JSON `{token}` | None. |
+| `serving-path` | none | None. |
+| `known-atoms` | none (`GET`) | Renders the bare JSON array as `@id` lines or JSON. |
+| `validate` | none (`POST`) | Renders the final NDJSON response as a verdict or JSON. |
+
+None of these sends Agent Text. `known-atoms` and `validate` are fixed JSON or
+NDJSON on the wire, and the CLI only renders them.
+
+`--raw` changes DSL output only: instead of the rendered result, it prints the
+underlying JSON response. That applies to `evaluate`, `values-of`,
+`construction-values`, and `iterator-values` (one pretty-printed response per
+page), to the bare array of `known-atoms` (ignoring its limits), and to the
+final validation response of `validate` (the NDJSON progress stream is not
+printed). It has no effect in JSON mode and no effect on commands that print no
+DSL rendering.
+
+## Commands
+
+| command | input | DSL output | notes |
+| --- | --- | --- | --- |
+| `agent-context [--full] [TOPIC]` | none | Markdown | Local; never contacts the server. Topics: `guide`, `grammar`, `computation`, `spec`, `models`. |
+| `evaluate [INPUT]` | node or object document | object text, or `iterator N` | A lazy set result returns a token instead of values. |
+| `values-of [INPUT]` | object document | canonical set | Write `david`, not `literal david`. |
+| `construction-values [INPUT]` | `[object, constructor]` | canonical set | Takes the full endpoint body, e.g. `[david, age]`. |
+| `change-statements [INPUT]` | knowledge document | `ok` | Applies removals before additions; the server does not validate on write. |
+| `iterator-values TOKEN` | token, `--limit`, `--skip`, `--all` | set, then `exhausted: …` | Sends JSON; `--limit` is required unless `--all`. |
+| `delete-iterator TOKEN` | token | `ok` | Always succeeds, even for an unknown token; ignores `--format`. |
+| `known-atoms` | `--limit`, `--all` | one `@id` per line | Defaults to the first 200 atoms; `--all` removes the limit. |
+| `serving-path` | none | path | The knowledge base the server is serving; ignores `--format`. |
+| `validate` | `--progress` | `valid: N statements` or `invalid: …` | `--progress` writes progress events to stderr. |
+
+`construction-values` takes the endpoint body as written, which is the two-item
+list `[object, constructor]`. The client does not split two arguments.
+
+`known-atoms` truncates at 200 atoms by default and writes a note to stderr when
+it does. Use `--limit N` for a different bound or `--all` for every atom. The
+two options conflict, so `known-atoms --limit N --all` is a usage error. In DSL
+mode `--raw` prints the full backend array and ignores both limits; in JSON mode
+limits still apply.
+
+## Input modes
+
+The four body-taking commands (`evaluate`, `values-of`,
+`construction-values`, `change-statements`) share one input rule:
+
+| form | reads |
+| --- | --- |
+| `everything_client evaluate 'literal 1'` | the positional argument |
+| `everything_client evaluate -` | standard input |
+| `everything_client evaluate` | standard input |
+| `everything_client evaluate --file query.dsl` | the named file |
+| `… < query.dsl`, `… <<'EOF' … EOF` | standard input |
+
+A positional argument and `--file` conflict; passing both is a usage error. A
+positional argument of `-` means standard input, not a file named `-`.
+
+Prefer stdin or a heredoc for anything longer than a single expression:
+
+- A knowledge document is multi-line by nature, and a heredoc preserves the
+  lines and indentation you can review.
+- The DSL uses `⟨`, `⟩`, `··`, `|->`, and `$x`. Single quotes protect them from
+  the shell, but nested quotes and `$`-prefixed names make a one-argument
+  command error-prone to read and edit.
+- Standard input avoids shell history and quoting rules entirely when another
+  program generates the document.
+
+```sh
+everything_client evaluate <<'EOF'
+values(object = literal david, constructor = literal age)
+EOF
+```
+
+## Workflow
+
+The protocol is read, decide, write:
+
+1. **Read.** Use `evaluate`, `values-of`, or `construction-values`.
+2. **Decide.** Evaluate each computation you cannot do reliably in your head.
+3. **Write.** Send one knowledge document to `change-statements`.
+
+Then read again. No command reads and writes in one step, and a write is a
+batch rather than a transaction with reads. Query the server instead of
+fetching everything and filtering locally:
+
+```sh
+everything_client evaluate 'values(object = literal david, constructor = literal age)'
+everything_client evaluate 'atoms_with_property(literal (name ·· "david"))'
+```
+
+The first returns the lazy set of ages (`42`). The second returns an iterator
+over the atoms whose properties include exactly the property object
+`name ·· "david"`, here `{david}`. `atoms_with_property` takes a property, not a
+constructor: `literal name` would ask for atoms that have the bare atom `name`
+as a property and find none.
+
+`evaluate` may return an object or an iterator. A materialised result prints as
+object text; a lazily computed set prints `iterator N`. See the
+[protocol guide](README.md#paging-and-cost) for the cost rules behind that
+distinction.
+
+## Iterators
+
+When `evaluate` prints `iterator N`, `N` is a server-side token, not a result.
+Tokens on this page are illustrative; a real token is the number returned by
+your own `evaluate` response.
+
+```sh
+everything_client evaluate 'values(object = literal david, constructor = literal age)'
+```
+
+```text
+iterator 1
+```
+
+Page it with `iterator-values`:
+
+```sh
+everything_client iterator-values 1 --limit 100
+```
+
+```text
+{42}
+exhausted: true
+```
+
+- `--limit` is required unless `--all` is given.
+- Every page prints the canonical set and then `exhausted: true` or
+  `exhausted: false`.
+- `exhausted: true` means the page was the last one and the server has already
+  deleted the iterator. Calling `iterator-values` again is a `404`.
+- If you stop early, call `delete-iterator N` so the server can release the
+  snapshot.
+- `--all` fetches every page before writing anything, so a later failure leaves
+  no partial output. Without `--limit` its pages hold 100 values. In DSL mode
+  each page is printed in turn; in JSON mode the pages are one array.
+- `--skip N` discards values before the first page and applies only to the
+  first page. With `--all`, later pages continue after the first.
+- If a page is empty but not exhausted, the client reports a protocol error.
+
+`--all` is bounded to 10,000 pages. That is a safety net, not a paging
+strategy: a large set is still a large result.
+
+## JSON mode
+
+Use `--format json` when another program consumes the output or when you need
+the typed representation. In this mode `INPUT` is a JSON body:
+
+| command | request body |
+| --- | --- |
+| `evaluate` | a `JsonObject` |
+| `values-of` | a `JsonObject` |
+| `construction-values` | `{"object": …, "constructor": …}` |
+| `change-statements` | `{"atom": "<id>", "remove": […], "add": […]}` |
+
+A `JsonObject` is tagged by `"type"`: `atom`, `integer`, `character`, `byte`,
+`text`, `construction`, `composite`, or `set`. Atom ids and integers travel as
+decimal strings so no precision is lost:
+
+```json
+{"type": "atom", "value": "123"}
+```
+
+Here is a complete call. `<id>` stands for a decimal atom id, such as one
+printed by `known-atoms`; JSON does not accept a name alias in its place:
+
+```sh
+everything_client --format json values-of '{"type": "atom", "value": "<id>"}'
+```
+
+```json
+[{"type": "atom", "value": "…"}]
+```
+
+The response is an array of `JsonObject` properties; the placeholder result is
+one bare atom property.
+
+Three differences from DSL mode matter:
+
+- **Ids, not names.** Name aliases are resolved by the server while compiling
+  Agent Text. JSON bodies are not compiled, so a name cannot replace an atom id:
+  use the decimal id in every `JsonAtom`.
+- **One atom per write.** A `change-statements` request names a single `atom`
+  and lists the `remove` and `add` values for it. The DSL knowledge document can
+  change several atoms at once; in JSON mode send one request per atom.
+- **Only nodes compute.** Evaluating a plain data object such as
+  `{"type": "integer", "value": "2"}` returns `undefined`. Wrap data in an
+  explicit `node_literal` construction (or use DSL `literal`) before evaluating
+  it.
+
+Responses are the typed shapes from `everything_wire`:
+
+| command | response |
+| --- | --- |
+| `evaluate` | `{"kind": "object", "object": …}` or `{"kind": "iterator", "token": …}` |
+| `values-of`, `construction-values` | an array of `JsonObject` |
+| `iterator-values` | `{"objects": […], "exhausted": …}`, or an array of pages with `--all` |
+| `validate` | a `JsonValidationResponse` |
+
+Output is pretty-printed JSON on stdout. `--raw` has no additional effect in
+JSON mode. `change-statements` and `delete-iterator` still print `ok`, and
+`serving-path` still prints the path.
+
+The DSL remains the recommendation for agents: it is compact, canonical, and
+does not require constructing tagged JSON trees. JSON mode is for typed
+consumers and scripts.
+
+## Errors and exit codes
+
+| code | meaning |
+| --- | --- |
+| `0` | Success, including `undefined` and `invalid_object` results. |
+| `1` | Input, transport, protocol, or server error. |
+| `2` | Command-line usage error, such as an unknown option, a missing required argument, or a zero limit. |
+
+Diagnostics go to stderr; stdout carries only data. A failed command prints one
+`error: …` line to stderr:
+
+```text
+error: transport error: error sending request for url (http://127.0.0.1:3000/api/v1/servingPath)
+```
+
+That usually means no server is listening at the configured address. A document
+that does not compile is a `422` whose body is the error, the offending source
+line, and a caret:
+
+```text
+1:12: expected an expression
+literal 1 +
+           ^
+```
+
+The client forwards that body as part of its error message. `undefined` and
+`invalid_object` are ordinary `200` results, not errors.
+
+## Agent workflow
+
+Start with the local card before making any HTTP request:
+
+```sh
+everything_client agent-context
+```
+
+It fits into a context window and lists the commands, the text essentials, and
+the write rules. When you need more, request one topic or append everything:
+
+```sh
+everything_client agent-context guide
+everything_client agent-context grammar
+everything_client agent-context computation
+everything_client agent-context spec
+everything_client agent-context models
+everything_client agent-context --full
+```
+
+`--full` prints the card first, then the guide, grammar, computation,
+specification, and common models. `--full` and a topic are mutually exclusive;
+passing both is a usage error.
+
+`agent-context` is local Markdown embedded in the binary. It ignores `--server`,
+`--timeout`, and `--format`; the output does not change when the server does.
+
+## Library usage
+
+The crate is also a library. `EverythingClient` carries the base URL and
+timeout, and its `dsl()` and `json()` methods select the representation:
+
+```rust
+use everything_client::EverythingClient;
+use everything_wire::{JsonAtom, JsonObject};
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), everything_client::Error> {
+    let client = EverythingClient::new("http://127.0.0.1:3000")?;
+
+    let response = client.dsl().evaluate("literal 1 + literal 2").await?;
+    println!("{response:?}");
+
+    let values = client
+        .json()
+        .values_of(&JsonObject::Atom { value: JsonAtom(1) })
+        .await?;
+    println!("{values:?}");
+
+    Ok(())
+}
+```
+
+The `DslApi` methods take and return printed text; the `JsonApi` methods take
+and return the `everything_wire` types. Validation progress is delivered through
+a callback. The full surface is in the
+[crate source](../../crates/everything_client/src/lib.rs) and the
+[client module](../../crates/everything_client/src/client/mod.rs).
+
+## Limitations
+
+- **Plain HTTP only.** This build enables no TLS feature, so `https://` URLs do
+  not work. Use a local server or a trusted network.
+- **No authentication.** The server has no authentication layer; do not expose
+  it to an untrusted network through this client.
+- **The server must be running** for every command except `agent-context`.
+- **`known-atoms` can be large.** It prints 200 atoms by default, but `--all` on
+  a big knowledge base is a big result.
+- **The documentation is embedded at build time.** The crate reads `docs/`
+  through `include_str!`, which is outside the package directory, so it is a
+  workspace-only crate for now (`publish = false`). Rebuild after changing the
+  docs it embeds.
+
+## See also
+
+- [Agent Text Format](../spec/Agent%20Text%20Format.md) — the normative text
+  grammar and the objects it denotes.
+- [Using the Knowledge Server](README.md) — the protocol: endpoints, paging,
+  errors, and a worked transaction.
+- [Grammar card](grammar.md) — a one-page construct reference.
+- [Computation in Agent Text Format](computation.md) — how objects evaluate.

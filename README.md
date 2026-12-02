@@ -44,20 +44,22 @@ Child positions contain nodes, so plain data is wrapped in an explicit literal n
 
 ## Project status
 
-Everything is under active development. The workspace currently contains the core object model, the computation system, validation, a persistent file-backed knowledge base, the agent text format, and an HTTP server plus headless binary for serving a knowledge base. There is no end-user application or stable public API yet; expect interfaces and formats to change.
+Everything is under active development. The workspace currently contains the core object model, the computation system, validation, a persistent file-backed knowledge base, the agent text format, an HTTP server plus headless binary for serving a knowledge base, and a command-line client for reading and writing one. There is no end-user application or stable public API yet; expect interfaces and formats to change.
 
 ## Repository layout
 
-| Path                     | Contents                                                                 |
-| ------------------------ | ------------------------------------------------------------------------ |
-| `crates/everything`      | Object model, knowledge, validation, and the computation system.         |
-| `crates/everything_db`   | Persistence of a knowledge base in the versioned single-file format.     |
-| `crates/everything_dsl`  | Parser and printer for the Agent Text Format.                            |
+| Path                       | Contents                                                                   |
+| -------------------------- | -------------------------------------------------------------------------- |
+| `crates/everything`        | Object model, knowledge, validation, and the computation system.           |
+| `crates/everything_db`     | Persistence of a knowledge base in the versioned single-file format.       |
+| `crates/everything_dsl`    | Parser and printer for the Agent Text Format.                              |
+| `crates/everything_wire`   | Shared JSON wire DTOs for the server API.                                  |
+| `crates/everything_client` | Command-line client and HTTP client library.                               |
 | `crates/everything_server` | Tauri-free HTTP server library and the headless `knowledge_server` binary. |
-| `crates/generate_ulids`  | Small utility that prints ULIDs for generating globally unique atom ids. |
-| `docs/public`            | The guided documentation and conceptual chapters.                        |
-| `docs/spec`              | Normative specifications, including the file format.                     |
-| `docs/design`            | Design records explaining decisions and rejected alternatives.           |
+| `crates/generate_ulids`    | Small utility that prints ULIDs for generating globally unique atom ids.   |
+| `docs/public`              | The guided documentation and conceptual chapters.                          |
+| `docs/spec`                | Normative specifications, including the file format.                       |
+| `docs/design`              | Design records explaining decisions and rejected alternatives.             |
 
 ## Building
 
@@ -81,12 +83,28 @@ To serve a knowledge base over HTTP (headless, without the desktop app), run:
 
 ```sh
 cargo run -p everything_server -- knowledge.everything --create --base --port 3000
+# or, with the binary installed
+knowledge_server knowledge.everything --create --base --port 3000
 ```
 
-The binary prints the URL it serves. The HTTP API is documented by the server
-crate; the desktop app in
+The binary prints the URL it serves. The HTTP API is documented in
+[Using the Knowledge Server](./docs/agent/README.md); the desktop app in
 [Everything Explorer](https://github.com/Trombecher/everything-explorer) is one
 client of it.
+
+### Client
+
+`agent-context` is local and needs no server. With a server running, the other
+commands evaluate and write knowledge:
+
+```sh
+cargo run -p everything_client -- agent-context
+cargo run -p everything_client -- evaluate 'literal 1 + literal 2'
+```
+
+It talks to a running server at `http://127.0.0.1:3000` by default. See
+[Using everything_client](./docs/agent/client.md) for installation, the full
+command list, input modes, and paging.
 
 ## Documentation
 

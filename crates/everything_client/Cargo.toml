@@ -2,6 +2,11 @@
 name = "everything_client"
 version = "0.1.0"
 edition = "2024"
+# Not publishable in its current workspace form. Workspace dependencies are
+# path-only without version requirements, and the context module embeds files
+# from `docs/` with `include_str!` outside this package directory. Both make
+# `cargo package` fail until the crate is packaged differently.
+publish = false
 
 [lib]
 name = "everything_client"

@@ -14,3 +14,4 @@ The [agent documentation](agent/README.md) is the surface for programs and model
 - [Using the Knowledge Server](agent/README.md) - the protocol: endpoints, paging, errors, and a worked transaction.
 - [Computation in Agent Text Format](agent/computation.md) - chapter 3 translated into the text format.
 - [Grammar card](agent/grammar.md) - a one-page construct reference.
+- [Using everything_client](agent/client.md) - the command-line client: commands, input modes, iterators, and the library.

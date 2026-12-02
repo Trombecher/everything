@@ -57,6 +57,10 @@ The examples below assume a server seeded with `--base-with-names`, so every
 built-in atom can be written by name. Without names the server still accepts
 `@<id>` for every atom.
 
+The [`everything_client`](client.md) command-line client, documented in
+`docs/agent/client.md`, wraps these endpoints; this guide describes the exchange
+itself.
+
 ## Endpoints
 
 | endpoint | request | response |
@@ -413,3 +417,5 @@ add david is age ·· 43
 - [Computation in Agent Text Format](computation.md) — how objects evaluate,
   translated from [Chapter 3](../public/3%20-%20Computation.md).
 - [Grammar card](grammar.md) — a one-page construct reference.
+- [Using everything_client](client.md) — install the CLI, read and write, page
+  iterators, and use the library.
