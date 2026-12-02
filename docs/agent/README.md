@@ -27,7 +27,7 @@ reads and writes in one step.
 ## Transport
 
 ```
-base URL   http://127.0.0.1:3000/api/v1      (knowledge_server <PATH> --base-with-names)
+base URL   http://127.0.0.1:3000/api/v1      (knowledge_server <PATH> [--base-with-names])
 method     POST unless marked GET
 format     ?format=dsl   Agent Text Format
            ?format=json  the lossless JSON wire form (default)
@@ -53,9 +53,18 @@ format     ?format=dsl   Agent Text Format
 - The text is UTF-8 and uses `⟨`, `⟩`, `··`, and `|->`; these have no ASCII
   alternatives.
 
-The examples below assume a server seeded with `--base-with-names`, so every
-built-in atom can be written by name. Without names the server still accepts
-`@<id>` for every atom.
+The DSL always knows the built-in atom names, so `--base-with-names` is not
+needed to write them. The flag selects the optional named base profile: it
+declares `name` and `parameter_name` and seeds `name ·· "…"` data for the
+built-in atoms. That data is ordinary knowledge. It does not create aliases and
+does not change how the DSL resolves or prints names. The examples that store
+`name` statements assume this profile, which is what makes those statements
+valid.
+
+Many examples below use the atoms of the worked transaction at the end, with the
+illustrative ids `person = @8001`, `age = @8002`, and `david = @8003`. Definitions
+are local to a request, so each request repeats the definitions it uses. A real
+write normally uses `%alias% = new` and lets the server generate the ids.
 
 The [`everything_client`](client.md) command-line client, documented in
 `docs/agent/client.md`, wraps these endpoints; this guide describes the exchange
@@ -119,6 +128,9 @@ construction has no properties and is rejected.
 ```http
 POST /api/v1/valuesOf?format=dsl
 
+person = @8001
+age = @8002
+david = @8003
 david
 ```
 
@@ -128,6 +140,10 @@ Content-Type: application/json
 
 {"values": "{person, name ·· \"david\", age ·· 42}"}
 ```
+
+The first three lines are definitions for this request only. The result prints
+`person` and `age` because those definitions are in the request; the knowledge's
+`name` statements are data and do not provide aliases.
 
 The `values` string is the canonical set. Inside a JSON string the quotes of
 text atoms are escaped; everything else passes through unchanged.
@@ -149,11 +165,15 @@ is an object with `object` and `constructor` fields.
 ```http
 POST /api/v1/constructionValues?format=dsl
 
+person = @8001
+age = @8002
+david = @8003
 [david, age]
 ```
 
-The list holds objects, so the atoms are written directly. `[literal david,
-literal age]` would ask about two literal nodes and return the empty set.
+The definitions are local to this request, as in `valuesOf`. The list holds
+objects, so the atoms are written directly. `[literal david, literal age]` would
+ask about two literal nodes and return the empty set.
 
 ```http
 200 OK
@@ -172,8 +192,8 @@ every `add` and `remove` line names its atom. The response is `204 No Content`.
 ```http
 POST /api/v1/changeStatements?format=dsl
 
-person = new
-david = new
+person = @8001
+david = @8003
 add person is name ·· "person"
 add david is name ·· "david"
 add person is non_constructed_property ·· ($s |-> literal true)
@@ -182,11 +202,15 @@ add david is person
 
 Rules that matter when writing:
 
-- `%alias% = new` binds a fresh atom for the rest of the document. It creates
-  nothing by itself; it only gives the atom a name. Generation is a server
-  concern, so never invent ids.
-- A document definition is local to the request. To use the atom in a later
-  request, give it a `name` statement as in the example.
+- `%alias% = new` binds a freshly generated atom for the rest of the document.
+  It creates no statements. The server chooses the id, so a real write uses
+  `new`; the explicit ids in this guide are illustrative. `changeStatements`
+  returns no body, so a later request that needs a generated atom must obtain
+  its id separately or use an id supplied by your own tooling.
+- A document definition is local to the request. A `name` statement is data,
+  not an alias: it does not let a later request write that text as a name. To
+  use the atom in a later request, use its id or define an alias in that
+  request.
 - All removals are applied before all additions, whatever the line order.
   `remove a is b` together with `add a is b` leaves the statement present.
 - Writes are idempotent: adding a present statement or removing an absent one
@@ -194,7 +218,9 @@ Rules that matter when writing:
 - The knowledge is **not validated** before it is stored. Use `validate` if the
   model must be checked. A document that fails to compile is rejected whole
   (`422`) and nothing is written.
-- Definitions must precede their use.
+- Definitions must precede their use. An object or node document puts its
+  definitions before exactly one final expression; a single-line document is
+  always the expression.
 
 ### `iteratorValues`
 
@@ -242,29 +268,47 @@ GET /api/v1/knownAtoms
 
 Returns a JSON array of decimal atom ids. This endpoint is JSON-only; it is the
 one place where the text format has no equivalent. Use it to discover whether an
-atom exists, then address it as `@<id>` or by its `name`.
+atom exists, then address it as `@<id>`. A `name` statement does not provide a
+text alias for the atom.
 
 ## Aliases
 
-Names in text are aliases for atoms. Two sources are combined for every request:
+An alias is a name used in text. Aliases are compiled away before objects are
+used or stored, so they never appear inside an object and never become knowledge.
 
-1. every built-in atom name (`true`, `undefined`, `non_constructed_property`,
-   `node_function`, …);
-2. every `name ·· %text%` statement in the current knowledge.
+Two sources supply aliases for a request:
 
-An alias is not knowledge. It is compiled away, so two names for one atom are
-fine and renaming an atom never changes its meaning. An unknown name is a compile
-error with a suggestion; it never creates an atom.
+1. the built-in atom names (`true`, `undefined`, `non_constructed_property`,
+   `node_function`, …), which are always available; and
+2. the definitions in the request documents themselves: `%alias% = new` or
+   `%alias% = %object%`.
+
+A knowledge-level `name ·· %text%` statement is ordinary data, not an alias. It
+does not let a later request write that text as a name, and it does not change
+how an atom prints.
+
+Definitions are local to the request that contains them. An object or node
+document puts its definitions before exactly one final expression; a single-line
+document is always the expression. A knowledge document may put definitions
+among its `add` and `remove` lines, and they take effect for later lines.
+
+Built-in names are reserved and cannot be redefined. Printing prefers a built-in
+name over a definition, so defining another name for a built-in atom does not
+change its printed form. An atom with neither a built-in name nor a definition
+in the request prints as `@<id>`.
 
 ```http
 POST /api/v1/evaluate?format=dsl
 
+person = @8001
+age = @8002
+david = @8003
 values(object = literal david, constructor = literal age)
 ```
 
-`david` and `age` resolve because the transaction above stored `name`
-statements for them. Within one knowledge document, use local definitions
-instead; they shadow names from the knowledge.
+`person`, `age`, and `david` resolve because this document defines them before
+the expression. They are not supplied by the `name` statements in the
+knowledge, and the definitions do not carry over to another request.
 
 ## Paging and cost
 
@@ -278,9 +322,11 @@ instead; they shadow names from the knowledge.
 - **Filter server-side.** `values(object = …, constructor = …)` returns only the
   matching values. `atoms_with_property`, `atoms_with_constructor`, and
   `constructions` answer queries without enumerating atoms yourself.
-- **Names are cheaper and more stable than ids.** Printed objects use names when
-  the knowledge knows one, and `@<id>` otherwise. Store names for anything you
-  will address again.
+- **Definitions and ids, not stored names.** A result prints built-in atom names
+  and the definitions of the request that produced it; every other atom prints
+  `@<id>`. A `name` statement in the knowledge is data and saves no tokens. To
+  keep output short, define an alias in the request; to address an atom in a
+  later request, repeat that definition or use its id.
 - **Text is canonical, not identical.** Construct forms are only used when a node
   has exactly the object they compile to. A node with extra properties prints
   structurally as `⟨node_… ·· …, annotation ·· …⟩`. Feeding printed text back is
@@ -316,14 +362,20 @@ materialise an object that is invalid in the knowledge.
 ## Worked transaction
 
 Create three atoms: a property for the class, a property constructor for the age,
-and a person.
+and a person. The ids are illustrative so the read requests can repeat the same
+definitions. On a real server, write `person = new`, `age = new`, and
+`david = new` and let the server generate them; `changeStatements` returns no
+body, so a generated id must be obtained separately before a later request can
+use it. If the text is unique, query the `name` data you stored, for example
+with `atoms_with_property(literal (name ·· "david"))`, and read the returned
+`@id`. The `name` statements store data; they are not aliases.
 
 ```http
 POST /api/v1/changeStatements?format=dsl
 
-person = new
-age = new
-david = new
+person = @8001
+age = @8002
+david = @8003
 add person is name ·· "person"
 add age is name ·· "age"
 add david is name ·· "david"
@@ -333,11 +385,14 @@ add david is person
 add david is age ·· 42
 ```
 
-Read the property class back:
+Read the property class back. The definitions are local to this request:
 
 ```http
 POST /api/v1/valuesOf?format=dsl
 
+person = @8001
+age = @8002
+david = @8003
 david
 ```
 
@@ -353,6 +408,9 @@ Read only the age. `values` is a query, so the result is lazy:
 ```http
 POST /api/v1/evaluate?format=dsl
 
+person = @8001
+age = @8002
+david = @8003
 values(object = literal david, constructor = literal age)
 ```
 
@@ -376,11 +434,15 @@ Content-Type: application/json
 ```
 
 `unwrap` demands exactly one value, so it can turn the same query into a single
-object (this one is eager and returns an object envelope):
+object (this one is eager and returns an object envelope). The definitions are
+repeated for this request:
 
 ```http
 POST /api/v1/evaluate?format=dsl
 
+person = @8001
+age = @8002
+david = @8003
 unwrap(values(object = literal david, constructor = literal age))
 ```
 
@@ -392,14 +454,14 @@ Content-Type: application/json
 ```
 
 Correct the age by replacing the statement. Removals run before additions, so
-one document suffices:
+one document suffices. The definitions refer to the same illustrative ids as the
+transaction:
 
 ```http
 POST /api/v1/changeStatements?format=dsl
 
-david = @8001
 age = @8002
-add age is property_constructor ·· ($s |-> $v |-> is_integer($v))
+david = @8003
 remove david is age ·· 42
 add david is age ·· 43
 ```

@@ -130,7 +130,7 @@ The base knowledge declares the node property constructors. Properties that take
 
 Implementations may provide an optional base knowledge that is a superset of the required base. A common profile declares `name` as a property constructor and gives every built-in atom a name such as `zero is name "zero"`.
 
-Names are aliases, not identity. An atom may have several names, and renaming an atom must not change its meaning. The profile is a convenience for printing, editing, and agents; it is not required for validity and it is not the default base for new knowledge.
+Names are data, not identity. A `name` statement records a text for an atom; it does not create a text alias and does not change how the DSL prints the atom. An atom may have several names, and adding or removing a name statement must not change the atom's meaning. The built-in name profile is a convenience for reading, editing, and agents; it is not required for validity and it is not the default base for new knowledge.
 
 The same optional profile may declare `parameter_name` for display names of function parameters. Both `name` and `parameter_name` require their value to be text. Parameter names are annotations on the function object that binds the parameter, not on `node_parameter` references, and the computation system ignores them.
 

@@ -64,20 +64,22 @@ batches rather than transactions.
 
 ## Agent Text essentials
 
-Atoms are written `@<id>` or by name (`david`, `age`, `true`, `undefined`).
-Integers are `42`, text is `"person"`, characters are `'a'`, and bytes are
-`0x41`. Composites are `⟨…⟩`, canonical sets are `{…}`, and lists are `[…]`.
-A construction is `constructor ·· value`.
+Atoms are written `@<id>`, by a built-in name (`true`, `undefined`), or by a
+definition in the same request (`david = @8003` then `david`). Integers are
+`42`, text is `"person"`, characters are `'a'`, and bytes are `0x41`.
+Composites are `⟨…⟩`, canonical sets are `{…}`, and lists are `[…]`. A
+construction is `constructor ·· value`.
 
 `literal` wraps plain data where a node is expected: write
 `literal 1 + literal 2`, never `1 + 2`. Do not add `literal` in data positions
-such as `{1, 2}`, `⟨1, 2⟩`, or `age ·· 42`, where it would change the object.
+such as `{1, 2}`, `⟨1, 2⟩`, or `@8002 ·· 42`, where it would change the object.
 
-Functions are `$x |-> body` or `_ |-> body`. Names are aliases for atoms and are
-compiled away: they never create knowledge. In a knowledge document,
-`alias = new` binds a fresh atom and `alias = object` defines a local alias for
-the rest of the document. Store a `name ·· "text"` statement to keep a name for
-later requests.
+Functions are `$x |-> body` or `_ |-> body`. Aliases are a text-only feature:
+built-in atom names are always available, and a document may define its own with
+`alias = new` or `alias = object`. Definitions are local to that request and are
+compiled away; they never create knowledge. A `name ·· "text"` statement is
+ordinary data: it does not create an alias and does not change printing. An atom
+without a built-in name or a request definition prints as `@<id>`.
 
 ## Knowledge documents
 
@@ -101,16 +103,22 @@ add david is person
 - Writes are **not** validated. Use `validate` if the model must be checked.
 - A document that does not compile is rejected whole (`422`) and nothing is
   written.
-- Never invent atom ids. `new` is a server concern.
+- In a real write, let the server generate ids with `new`. The explicit `@id`
+  values in the reading examples are illustrative.
 
 ## Reading
 
 - `evaluate` takes a node or object document, for example
-  `literal 1 + literal 2` or `values(object = literal david, constructor = literal age)`.
-- `values-of` takes an **object** document, not a node: write `david`, not
-  `literal david`. The literal would query the properties of the literal node.
+  `literal 1 + literal 2` or
+  `values(object = literal @8003, constructor = literal @8002)`.
+- `values-of` takes an **object** document, not a node: write `@8003`, not
+  `literal @8003`. The literal would query the properties of the literal node.
 - `construction-values` takes the full endpoint body `[object, constructor]`,
-  for example `[david, age]`.
+  for example `[@8003, @8002]`.
+
+The ids `@8001`, `@8002`, and `@8003` are illustrative. A request may define
+`person = @8001`, `age = @8002`, and `david = @8003` before its final expression
+to print those names instead.
 
 ## Iterators
 
@@ -134,7 +142,8 @@ you stop early, call `delete-iterator N` so the server can release the snapshot.
   everything and filter in your context.
 - Page with a `limit` you can consume. Prefer a larger `limit` over repeated
   `--skip`, and expect `--all` to be large.
-- Prefer names over ids: they are stable, cheaper, and print shorter.
+- Use request-local definitions when you want readable output; every other atom
+  prints as `@id`. A stored `name` statement does not shorten output.
 - `known-atoms` can be very large. It shows the first 200 atoms unless you pass
   `--all` or an explicit `--limit`. JSON mode also respects the limit, while
   `--raw` in DSL mode prints the full array.

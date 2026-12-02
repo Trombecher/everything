@@ -10,9 +10,14 @@ the implementation source of truth, and a test compares the two.
 
 | kind | root | compiles to |
 | --- | --- | --- |
-| node | an object that must be a node | a node |
-| object | any object | an object |
+| node | optional alias definitions, then an object that must be a node | a node |
+| object | optional alias definitions, then any object | an object |
 | knowledge | a sequence of lines | statements to remove and to add |
+
+A single-line node or object document is always the expression, so a document
+with definitions has at least two logical lines. Definitions are local to the
+request. Built-in names are reserved and always available; a knowledge
+`name ·· %text%` statement is data, not an alias.
 
 A knowledge line is one of:
 
@@ -193,7 +198,8 @@ It is written `build [%a%, …]`.
 
 ## Back transformation
 
-1. An aliased object prints as its alias; otherwise an atom prints `@%id%`.
+1. A built-in atom prints with its built-in name first, then by a definition of
+   the request; any other atom prints `@%id%`.
 2. A node prints as a construct form only if it is exactly the object that form
    compiles to. Annotated nodes print structurally as objects.
 3. `⟨node_literal ·· %object%⟩` prints `literal %object%`.

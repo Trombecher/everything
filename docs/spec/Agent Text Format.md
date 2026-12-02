@@ -52,13 +52,20 @@ A document is one of three kinds, differing only in its root:
 
 | kind | root | compiles to |
 | --- | --- | --- |
-| node | an object that must be a node | a node, ready to evaluate |
-| object | any object | an object |
+| node | optional alias definitions, then an object that must be a node | a node, ready to evaluate |
+| object | optional alias definitions, then any object | an object |
 | knowledge | a sequence of lines (§6) | statements to add and to remove |
 
-The grammar is identical for node and object documents. The only difference is
-that a node document requires its root object to be a node; an object document
-does not.
+An object or node document may start with zero or more alias-definition lines
+(§4, §6), one per line, before exactly one expression. The definitions are local
+to the document and take effect for subsequent definitions and for the final
+expression. A document with one logical line is always that expression: `x = 1`
+is an equality, not a definition. A definition therefore needs at least one
+further line.
+
+The grammar is otherwise identical for node and object documents. The only
+difference is that a node document requires its root object to be a node; an
+object document does not.
 
 ## 3. Lexical structure
 
@@ -93,13 +100,20 @@ away before the objects are used; they never appear inside an object.
 
 Two alias sources exist:
 
-1. **Document definitions** (§6): `%alias% = new` and `%alias% = %object%`.
+1. **Document definitions** (§6): `%alias% = new` and `%alias% = %object%`,
+   defined in the request document itself.
 2. **An alias table** supplied to the transformation, which maps names to
-   objects.
+   objects. The server supplies only the built-in atom names (`zero`,
+   `node_function`, `true`, …) in this table.
 
-A document definition shadows an entry of the table with the same name. Two
-definitions of the same name in one document are an error. An alias that is
-neither defined in the document nor in the table is an error with a suggestion.
+A knowledge-level `name ·· %text%` statement is ordinary data. It is not an alias
+and does not make its text available as a name in a later document.
+
+A document definition shadows a non-built-in entry of the supplied table with the
+same name. Built-in names are reserved: they cannot be defined or shadowed by a
+document definition. Two definitions of the same name in one document are an
+error. An alias that is neither defined in the document nor in the table is an
+error with a suggestion. Definitions are local to the request that contains them.
 
 A definition binds the object its right-hand side denotes:
 
@@ -110,6 +124,11 @@ A definition binds the object its right-hand side denotes:
 Bindings inside a definition are resolved within the definition, so a definition
 cannot capture or be captured by a use site. Because every expression denotes an
 object, a definition needs no further qualification.
+
+For the back transformation, a built-in name takes precedence over a document
+definition, and a definition takes precedence over the generic form. An atom
+that neither source names is written `@%id%`. Defining another name for a
+built-in atom therefore does not change how that atom prints.
 
 ## 5. Bindings
 
@@ -149,8 +168,8 @@ remove %atom% is %object%
 - `%alias% = new` binds a freshly generated atom. It does not modify any
   knowledge. Generation is a tooling concern; the identifier must be a `u128`
   that is unique among what the tool considers fresh.
-- Definitions take effect for subsequent lines. Use before definition is an
-  error.
+- Definitions are local to the document and take effect for subsequent lines.
+  Use before definition is an error.
 
 A document compiles to two sets, statements to remove and statements to add. All
 removals are applied before all additions, regardless of line order, so
@@ -177,9 +196,11 @@ add david is born ·· ⟨date_time ·· 1700000000⟩
 need no definition; `person`, `date_time`, `born`, and `david` are aliases for
 fresh atoms. `add david is person` stores the atom `person` as a value of `david`.
 
-To give an existing atom a new statement, the atom is named by an alias from the
-table; the tool supplies that name when it back-transforms. A document never
-renumbers atoms.
+A definition is local to its document. To add a statement about an atom created
+by an earlier document, spell the atom as `@%id%` or define an alias for that id
+in this document. A `name ·· %text%` statement in the knowledge is data: it does
+not provide an alias for a later request and is never used to resolve text. A
+document never renumbers atoms.
 
 ## 7. Expressions
 
@@ -424,11 +445,13 @@ composite. It has one text: `⟨⟩`.
 ## 8. Back transformation
 
 The back transformation takes objects, statements, or a knowledge, together with
-an alias table, and produces text. It is deterministic, and it needs no context:
-every object has exactly one text.
+the aliases supplied to it — the built-in names plus the definitions of the
+request — and produces text. It is deterministic, and it needs no context: every
+object has exactly one text.
 
-1. An object that the alias table maps is written as that alias. Otherwise an
-   atom is written as `@%id%`.
+1. A built-in atom is written with its built-in name. Otherwise, an object that a
+   definition of the request maps is written as that alias. Otherwise an atom is
+   written as `@%id%`.
 2. A node object is written with a construct form only if it is exactly the
    object that construct compiles to, with no extra properties. A node with an
    annotation is written as its object, because the construct form would drop the
@@ -444,8 +467,9 @@ every object has exactly one text.
 5. `⟨node_call_callee ·· ⟨node_function ·· %body%⟩, node_call_with ·· %value%⟩` is
    written as `let … = %value% in %body%`, so a direct application of a function
    value has one canonical spelling.
-6. Statements are written one per line as `add %atom% is %object%`, or `remove`
-   for statements that are to be removed.
+6. A knowledge document's definitions are written first, in the order they were
+   defined, as `%alias% = %object%`. Statements follow, one per line as
+   `add %atom% is %object%`, or `remove` for statements that are to be removed.
 7. A composite is written as a canonical set or a list when it has one of those
    shapes (§7.5), and as `⟨%a%, …⟩` otherwise. A construction is written
    `%c% ·· %v%`. Atoms, integers, text, characters, and bytes use their
@@ -496,9 +520,10 @@ re-litigated by accident.
   `··`, a distinct token, so a call and a construction are never confused. A node
   is a language construct, not something that is "called".
 - **Aliases are macros, not knowledge.** They are compiled away and therefore
-  cannot be queried, versioned, or collide at runtime. Shared names are provided
-  by the tool through the alias table, which is derived from the knowledge (for
-  example from `name` statements).
+  cannot be queried, versioned, or collide at runtime. The tool supplies the
+  built-in atom names, and each document supplies its own definitions. A `name`
+  statement is ordinary knowledge and does not participate in alias resolution
+  or printing.
 - **No declaration forms.** Knowledge changes are `add` and `remove` only.
   Adding a statement that is already present is a no-op, so publishing a new
   value is `remove` plus `add`, and a mistake is repaired with a single `remove`.

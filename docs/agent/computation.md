@@ -7,8 +7,12 @@ meaning, written the way an agent has to write it. Where this document and
 chapter 3 disagree, chapter 3 wins. The spelling of every form is in the
 [grammar card](grammar.md).
 
-Examples that read the knowledge assume the atoms `person`, `age`, and `david`
-created in the [protocol guide](README.md#worked-transaction).
+Examples that read existing knowledge name their atoms with request-local
+definitions. The illustrative ids are `person = @8001`, `age = @8002`, and
+`david = @8003` from the [protocol guide](README.md#worked-transaction), plus
+`double = @8004` below. A definition is local to one request, so repeat it
+wherever you use the name, or write the atom as `@id`. A knowledge `name`
+statement is data, not an alias.
 
 ## Node Objects and Recognition
 
@@ -120,11 +124,14 @@ An **atom-defined function** stores its body as a statement. The value of
 and the body uses depths:
 
 ```
-double = new
+double = @8004
 add double is name ·· "double"
 add double is node_function ·· ($^0 + $^0)
 add double is parameter_name ·· "x"
 ```
+
+The `name` statement stores text; it does not create an alias. A later request
+that uses `double` repeats `double = @8004` or writes `@8004`.
 
 Evaluating `double` produces the minimal closure
 
@@ -210,12 +217,14 @@ An arbitrary expression is not a callee by itself. To call an atom-defined
 function, evaluate the atom and let the call parse it:
 
 ```
+double = @8004
 (literal double) (literal 21)     ⇒  42
 ```
 
 `literal double` evaluates to the atom; the call parses that atom as a function
 node in the knowledge. Writing `double` alone would ask for the atom as a node
-value, which is not what a callee needs.
+value, which is not what a callee needs. The definition `double = @8004` is
+local to this request.
 
 `let` is the canonical spelling for applying a function object directly:
 
@@ -353,6 +362,7 @@ or composite it returns the number of items; for a construction it returns
 To count the **properties** of an object, count the result of `properties_of`:
 
 ```
+david = @8003
 count(properties_of(literal david))
 ```
 
@@ -406,6 +416,8 @@ It evaluates `%a%` first. If the subject is a construction, the result is
 statement about an atom.
 
 ```
+age = @8002
+david = @8003
 has_property(subject = literal david, property = literal (age ·· 42))     ⇒  true
 ```
 
@@ -655,7 +667,12 @@ construction.
 `undefined` if the result is not a construction.
 
 ```
+age = @8002
 constructor_of(literal (age ·· 42))     ⇒  age
+```
+
+```
+age = @8002
 value_of(literal (age ·· 42))           ⇒  42
 ```
 
@@ -675,6 +692,7 @@ constructor's property constraint is not run here, because there is no subject;
 it runs when the construction is used as a property.
 
 ```
+age = @8002
 build (literal age ·· literal 42)     ⇒  age ·· 42
 ```
 
@@ -719,6 +737,8 @@ the child and returns the set of all atoms that have that result as a property i
 the knowledge.
 
 ```
+age = @8002
+david = @8003
 atoms_with_property(literal (age ·· 42))     ⇒  {david}
 ```
 
@@ -729,6 +749,8 @@ returns the set of atoms with at least one property whose constructor equals the
 result. Each atom appears once, however many matching properties it has.
 
 ```
+age = @8002
+david = @8003
 atoms_with_constructor(literal age)     ⇒  {david}
 ```
 
@@ -746,6 +768,8 @@ result is the set of values `%v%` for which the object has a construction
 `%c% ·· %v%` with that constructor.
 
 ```
+age = @8002
+david = @8003
 values(object = literal david, constructor = literal age)     ⇒  {42}
 ```
 
@@ -760,6 +784,8 @@ Each pair is the object `⟨atom ·· %a%, value ·· %v%⟩`, where `atom` and 
 are property constructors.
 
 ```
+age = @8002
+david = @8003
 constructions(literal age)     ⇒  {⟨atom ·· david, value ·· 42⟩}
 ```
 

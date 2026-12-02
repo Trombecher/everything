@@ -38,14 +38,19 @@ The `--` separates Cargo's arguments from the client's.
 
 ## Start the server
 
-The client talks to a running server. Create and serve a knowledge base with
-names for the built-in atoms:
+The client talks to a running server. The examples below store `name` data, so
+they use the named base profile:
 
 ```sh
 knowledge_server knowledge.everything --create --base-with-names --port 3000
 # or, from a fresh checkout where the binary is not installed
 cargo run -p everything_server -- knowledge.everything --create --base-with-names --port 3000
 ```
+
+The optional `--base-with-names` flag declares `name` and `parameter_name` and
+seeds `name ·· "…"` data for the built-in atoms. It is not needed for DSL names:
+built-in atom names are always available, and the stored `name` statements are
+data, not aliases.
 
 The client defaults to `http://127.0.0.1:3000`. Override the address with
 `--server URL` or the `EVERYTHING_SERVER` environment variable; the command-line
@@ -73,13 +78,14 @@ everything_client evaluate 'literal 1 + literal 2'
 
 Create the property classes and a person. This sends one knowledge document
 through a heredoc, which keeps the DSL readable and out of the shell's quoting
-rules:
+rules. The ids are illustrative; a real write uses `new` and lets the server
+generate them:
 
 ```sh
 everything_client change-statements <<'EOF'
-person = new
-age = new
-david = new
+person = @8001
+age = @8002
+david = @8003
 add person is name ·· "person"
 add age is name ·· "age"
 add david is name ·· "david"
@@ -94,10 +100,16 @@ EOF
 ok
 ```
 
-Read the properties of the new atom:
+Read the properties of the new atom. The definitions are local to this request,
+which is why the output is readable:
 
 ```sh
-everything_client values-of david
+everything_client values-of <<'EOF'
+person = @8001
+age = @8002
+david = @8003
+david
+EOF
 ```
 
 ```text
@@ -105,18 +117,25 @@ everything_client values-of david
 ```
 
 Read the values under one constructor. `construction-values` takes the full
-`[object, constructor]` pair, so quote it as one argument:
+`[object, constructor]` pair, so the pair is the final line of the request:
 
 ```sh
-everything_client construction-values '[david, age]'
+everything_client construction-values <<'EOF'
+person = @8001
+age = @8002
+david = @8003
+[david, age]
+EOF
 ```
 
 ```text
 {42}
 ```
 
-The stored `name` statements make `person`, `age`, and `david` available to
-later requests. Without them the atoms would only be addressable by id.
+The stored `name` statements are data, not aliases. The reads above work because
+each request defines `person`, `age`, and `david` before its expression. A
+request that omits those definitions can still address the atoms as `@8001`,
+`@8002`, and `@8003`; the definitions do not carry over.
 
 ## Global options
 
@@ -161,8 +180,8 @@ DSL rendering.
 | --- | --- | --- | --- |
 | `agent-context [--full] [TOPIC]` | none | Markdown | Local; never contacts the server. Topics: `guide`, `grammar`, `computation`, `spec`, `models`. |
 | `evaluate [INPUT]` | node or object document | object text, or `iterator N` | A lazy set result returns a token instead of values. |
-| `values-of [INPUT]` | object document | canonical set | Write `david`, not `literal david`. |
-| `construction-values [INPUT]` | `[object, constructor]` | canonical set | Takes the full endpoint body, e.g. `[david, age]`. |
+| `values-of [INPUT]` | object document | canonical set | Write `david`, not `literal david`, after defining `david` in the same document. |
+| `construction-values [INPUT]` | `[object, constructor]` | canonical set | Takes the full endpoint body, e.g. `[david, age]`; both names need definitions in that document. |
 | `change-statements [INPUT]` | knowledge document | `ok` | Applies removals before additions; the server does not validate on write. |
 | `iterator-values TOKEN` | token, `--limit`, `--skip`, `--all` | set, then `exhausted: …` | Sends JSON; `--limit` is required unless `--all`. |
 | `delete-iterator TOKEN` | token | `ok` | Always succeeds, even for an unknown token; ignores `--format`. |
@@ -172,6 +191,10 @@ DSL rendering.
 
 `construction-values` takes the endpoint body as written, which is the two-item
 list `[object, constructor]`. The client does not split two arguments.
+
+Every body-taking command follows the same naming rule: a name is available only
+if it is a built-in atom name or if the same document defines it. Names in these
+examples are request-local definitions, not stored aliases.
 
 `known-atoms` truncates at 200 atoms by default and writes a note to stderr when
 it does. Use `--limit N` for a different bound or `--all` for every atom. The
@@ -207,6 +230,9 @@ Prefer stdin or a heredoc for anything longer than a single expression:
 
 ```sh
 everything_client evaluate <<'EOF'
+person = @8001
+age = @8002
+david = @8003
 values(object = literal david, constructor = literal age)
 EOF
 ```
@@ -224,15 +250,26 @@ batch rather than a transaction with reads. Query the server instead of
 fetching everything and filtering locally:
 
 ```sh
-everything_client evaluate 'values(object = literal david, constructor = literal age)'
-everything_client evaluate 'atoms_with_property(literal (name ·· "david"))'
+everything_client evaluate <<'EOF'
+person = @8001
+age = @8002
+david = @8003
+values(object = literal david, constructor = literal age)
+EOF
+everything_client evaluate <<'EOF'
+person = @8001
+age = @8002
+david = @8003
+atoms_with_property(literal (name ·· "david"))
+EOF
 ```
 
-The first returns the lazy set of ages (`42`). The second returns an iterator
-over the atoms whose properties include exactly the property object
-`name ·· "david"`, here `{david}`. `atoms_with_property` takes a property, not a
-constructor: `literal name` would ask for atoms that have the bare atom `name`
-as a property and find none.
+The first returns the lazy set of ages (`42`); page it to see `{42}`. The second
+returns an iterator over the atoms whose properties include exactly the property
+object `name ·· "david"`. Its pages contain `{david}` because this request defines
+`david`; without that definition they would contain `{@8003}`.
+`atoms_with_property` takes a property, not a constructor: `literal name` would
+ask for atoms that have the bare atom `name` as a property and find none.
 
 `evaluate` may return an object or an iterator. A materialised result prints as
 object text; a lazily computed set prints `iterator N`. See the
@@ -246,7 +283,12 @@ Tokens on this page are illustrative; a real token is the number returned by
 your own `evaluate` response.
 
 ```sh
-everything_client evaluate 'values(object = literal david, constructor = literal age)'
+everything_client evaluate <<'EOF'
+person = @8001
+age = @8002
+david = @8003
+values(object = literal david, constructor = literal age)
+EOF
 ```
 
 ```text
@@ -302,7 +344,7 @@ decimal strings so no precision is lost:
 ```
 
 Here is a complete call. `<id>` stands for a decimal atom id, such as one
-printed by `known-atoms`; JSON does not accept a name alias in its place:
+printed by `known-atoms`; JSON does not accept a DSL alias in its place:
 
 ```sh
 everything_client --format json values-of '{"type": "atom", "value": "<id>"}'
@@ -317,9 +359,9 @@ one bare atom property.
 
 Three differences from DSL mode matter:
 
-- **Ids, not names.** Name aliases are resolved by the server while compiling
-  Agent Text. JSON bodies are not compiled, so a name cannot replace an atom id:
-  use the decimal id in every `JsonAtom`.
+- **Ids, not names.** Aliases are a DSL feature: the built-in names and the
+  definitions of the document being compiled. JSON bodies are not compiled, so
+  they never resolve aliases; use the decimal id in every `JsonAtom`.
 - **One atom per write.** A `change-statements` request names a single `atom`
   and lists the `remove` and `add` values for it. The DSL knowledge document can
   change several atoms at once; in JSON mode send one request per atom.
