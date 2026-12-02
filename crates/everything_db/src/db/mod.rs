@@ -46,7 +46,7 @@ impl PersistentKnowledge {
 
     /// Loads the knowledge base stored at `path`.
     ///
-    /// The file is memory-mapped and read through [`FileFormatApi`]; the mapping
+    /// The file is memory-mapped and read through the file format API; the mapping
     /// is released as soon as the knowledge has been parsed. The file itself is
     /// kept open for [`Self::store`].
     ///

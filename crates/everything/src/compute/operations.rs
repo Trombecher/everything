@@ -30,7 +30,7 @@ pub fn multiply(a: &Object, b: &Object) -> MaybeUndefined<BigInt> {
 /// Behaviour of `first < second`.
 ///
 /// - If both are integers, then it returns a defined `first < second`;
-/// - otherwise [`MaybeUnderfined::Undefined`].
+/// - otherwise [`MaybeUndefined::Undefined`].
 #[must_use]
 pub fn less(first: &Object, second: &Object) -> MaybeUndefined<bool> {
     if let Some(first_integer) = first.integer()
