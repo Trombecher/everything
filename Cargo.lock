@@ -173,6 +173,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "everything_client"
+version = "0.1.0"
+dependencies = [
+ "everything_wire",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "everything_db"
 version = "0.1.0"
 dependencies = [
