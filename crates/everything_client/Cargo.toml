@@ -6,12 +6,19 @@ edition = "2024"
 [lib]
 name = "everything_client"
 
+[[bin]]
+name = "everything_client"
+path = "src/main.rs"
+
 [dependencies]
+clap = { version = "4", features = ["derive", "env"] }
 everything_wire = { path = "../everything_wire" }
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
 serde = "1"
 serde_json = "1"
 thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt"] }
 
 [dev-dependencies]
+tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt"] }

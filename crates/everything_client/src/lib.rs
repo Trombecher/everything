@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod client;
+pub mod context;
 
 pub use client::{DslApi, Error, EverythingClient, JsonApi};
 pub use everything_wire::*;
