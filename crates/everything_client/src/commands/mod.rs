@@ -233,15 +233,15 @@ pub async fn iterator_values(
 
                 let page = client.dsl().iterator_values(token, skip, page_size).await?;
 
-                if page.exhausted || !all {
-                    pages.push(page);
-                    break;
-                }
-
-                if page_is_empty(&page) {
+                if !page.exhausted && page_is_empty(&page) {
                     return Err(Error::Protocol(
                         "the iterator returned an empty page without being exhausted".to_owned(),
                     ));
+                }
+
+                if page.exhausted || !all {
+                    pages.push(page);
+                    break;
                 }
 
                 pages.push(page);
@@ -273,15 +273,15 @@ pub async fn iterator_values(
                     .iterator_values(token, skip, page_size)
                     .await?;
 
-                if page.exhausted || !all {
-                    pages.push(page);
-                    break;
-                }
-
-                if page.objects.is_empty() {
+                if !page.exhausted && page.objects.is_empty() {
                     return Err(Error::Protocol(
                         "the iterator returned an empty page without being exhausted".to_owned(),
                     ));
+                }
+
+                if page.exhausted || !all {
+                    pages.push(page);
+                    break;
                 }
 
                 pages.push(page);

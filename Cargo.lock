@@ -273,6 +273,9 @@ name = "everything_client"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "everything",
+ "everything_db",
+ "everything_server",
  "everything_wire",
  "reqwest",
  "serde",
@@ -280,6 +283,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "tower-http 0.7.1",
 ]
 
 [[package]]
@@ -1144,6 +1148,7 @@ version = "1.54.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
 dependencies = [
+ "bytes",
  "libc",
  "mio",
  "pin-project-lite",

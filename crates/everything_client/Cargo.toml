@@ -20,5 +20,15 @@ thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt"] }
 
 [dev-dependencies]
+everything = { path = "../everything" }
+everything_db = { path = "../everything_db" }
+everything_server = { path = "../everything_server" }
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt"] }
+tower-http = { version = "0.7.1", features = ["cors"] }
+tokio = { version = "1", features = [
+    "macros",
+    "rt",
+    "process",
+    "io-util",
+    "time",
+] }
