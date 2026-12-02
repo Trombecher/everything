@@ -251,7 +251,7 @@ async fn generates_atoms_for_definitions() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn uses_names_from_the_knowledge_as_aliases() {
+async fn knowledge_names_do_not_become_aliases() {
     let server = TestServer::start().await;
 
     let response = server
@@ -273,9 +273,24 @@ async fn uses_names_from_the_knowledge_as_aliases() {
         .await;
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
 
+    // The `name` statement is ordinary knowledge: it does not define an alias.
     let response = server
         .post_text("/api/v1/valuesOf?format=dsl", "person")
         .await;
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        response
+            .text()
+            .await
+            .expect("the body is readable")
+            .contains("unknown alias")
+    );
+
+    // A request definition is the replacement: it resolves and is printed.
+    let response = server
+        .post_text("/api/v1/valuesOf?format=dsl", "person = @1\nperson")
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
     let body = json_body(response).await;
     let values = body["values"].as_str().expect("the values are a string");
 

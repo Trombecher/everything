@@ -131,9 +131,10 @@ fn examples(markdown: &str) -> Vec<Example> {
 /// Compiles every example, applies it to a knowledge that grows page by page,
 /// and validates the result.
 ///
-/// Examples in one page are compiled in document order, because a later example
-/// may use an atom that an earlier one defined. Pages do not share definitions:
-/// each page starts from [`BASE_WITH_NAMES`].
+/// Examples in one page are compiled in document order, because later examples
+/// build on the knowledge of earlier ones. Aliases do not carry over: an
+/// example must define every name it uses or spell the atom as `@id`. Pages do
+/// not share definitions either: each page starts from [`BASE_WITH_NAMES`].
 #[test]
 fn documentation_examples_compile_and_validate() {
     let mut failures = Vec::new();
@@ -148,7 +149,7 @@ fn documentation_examples_compile_and_validate() {
         for example in examples(&markdown) {
             examples_seen += 1;
 
-            let aliases = Aliases::with_knowledge(&knowledge);
+            let aliases = Aliases::with_known_atoms();
             let document = match parse_knowledge(&example.document, &aliases, &knowledge, || {
                 fresh_atoms += 1;
                 Atom(FIRST_FRESH_ATOM + fresh_atoms)

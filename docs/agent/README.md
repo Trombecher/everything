@@ -397,6 +397,9 @@ one document suffices:
 ```http
 POST /api/v1/changeStatements?format=dsl
 
+david = @8001
+age = @8002
+add age is property_constructor ·· ($s |-> $v |-> is_integer($v))
 remove david is age ·· 42
 add david is age ·· 43
 ```

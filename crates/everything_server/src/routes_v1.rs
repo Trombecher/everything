@@ -47,7 +47,7 @@ pub async fn properties_of_object(
     body: Bytes,
 ) -> Result<Response, (StatusCode, String)> {
     let knowledge = state.knowledge().await;
-    let aliases = Aliases::with_knowledge(&knowledge);
+    let aliases = Aliases::with_known_atoms();
     let Parsed {
         value: object,
         aliases,
@@ -81,7 +81,7 @@ pub async fn construction_values_of_object(
     body: Bytes,
 ) -> Result<Response, (StatusCode, String)> {
     let knowledge = state.knowledge().await;
-    let aliases = Aliases::with_knowledge(&knowledge);
+    let aliases = Aliases::with_known_atoms();
     let (object, constructor, aliases) = match format {
         ObjectFormat::Json => {
             let request: JsonConstructionValuesRequest = json_body(&body)?;
@@ -138,7 +138,7 @@ pub async fn evaluate_object(
     body: Bytes,
 ) -> Result<Response, (StatusCode, String)> {
     let knowledge = state.knowledge().await;
-    let aliases = Aliases::with_knowledge(&knowledge);
+    let aliases = Aliases::with_known_atoms();
     let Parsed {
         value: object,
         aliases,
@@ -255,7 +255,7 @@ pub async fn change_statements(
         }
         ObjectFormat::Dsl => {
             let knowledge = state.knowledge().await;
-            let aliases = Aliases::with_knowledge(&knowledge);
+            let aliases = Aliases::with_known_atoms();
             let source = text_body(&body)?;
             let document =
                 parse_knowledge(source, &aliases, &knowledge, || Atom(Ulid::generate().0))
