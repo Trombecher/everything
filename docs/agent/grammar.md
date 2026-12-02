@@ -4,7 +4,7 @@ One page, no examples. The normative grammar is
 [Agent Text Format](../spec/Agent%20Text%20Format.md); `%name%` marks a
 metavariable and never appears in a document. The tables below mirror the
 construct table in `crates/everything_dsl/src/construct/mod.rs`; that module is
-the implementation source of truth.
+the implementation source of truth, and a test compares the two.
 
 ## Documents
 

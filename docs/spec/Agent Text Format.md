@@ -166,6 +166,7 @@ born = new
 david = new
 
 add person is non_constructed_property ·· ($s |-> literal true)
+add date_time is property_constructor ·· ($s |-> $v |-> is_integer($v))
 add born is property_constructor ·· ($s |-> $v |-> has_property(subject = $s, property = literal person))
 
 add david is person

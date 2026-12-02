@@ -3,7 +3,7 @@
 //! Every name, label, and property in this module is one-to-one with the
 //! specification (`§7.2`) and is used by both the parser and the printer.
 
-use everything::model::Atom;
+use everything::{compute::NodeKind, model::Atom};
 
 #[cfg(test)]
 mod tests;
@@ -22,6 +22,9 @@ pub(crate) struct Child {
 pub(crate) struct MultiConstruct {
     /// The construct name.
     pub name: &'static str,
+    /// The node kind this construct writes.
+    #[allow(dead_code)]
+    pub kind: NodeKind,
     /// The labelled children.
     pub children: &'static [Child],
 }
@@ -31,6 +34,9 @@ pub(crate) struct MultiConstruct {
 pub(crate) struct UnaryConstruct {
     /// The construct name.
     pub name: &'static str,
+    /// The node kind this construct writes.
+    #[allow(dead_code)]
+    pub kind: NodeKind,
     /// The property the child is stored under.
     pub property: Atom,
 }
@@ -49,6 +55,14 @@ impl ConstructRef {
             Self::Unary(construct) => construct.name,
         }
     }
+
+    #[allow(dead_code)]
+    pub(crate) const fn kind(self) -> NodeKind {
+        match self {
+            Self::Multi(construct) => construct.kind,
+            Self::Unary(construct) => construct.kind,
+        }
+    }
 }
 
 const fn child(label: &'static str, property: Atom) -> Child {
@@ -59,6 +73,7 @@ const fn child(label: &'static str, property: Atom) -> Child {
 pub(crate) static MULTI: &[MultiConstruct] = &[
     MultiConstruct {
         name: "has_property",
+        kind: NodeKind::HasProperty,
         children: &[
             child("subject", Atom::NODE_HAS_PROPERTY_SUBJECT),
             child("property", Atom::NODE_HAS_PROPERTY_PROPERTY),
@@ -66,6 +81,7 @@ pub(crate) static MULTI: &[MultiConstruct] = &[
     },
     MultiConstruct {
         name: "contains",
+        kind: NodeKind::SetContains,
         children: &[
             child("element", Atom::NODE_SET_CONTAINS_ELEMENT),
             child("set", Atom::NODE_SET_CONTAINS_SET),
@@ -73,6 +89,7 @@ pub(crate) static MULTI: &[MultiConstruct] = &[
     },
     MultiConstruct {
         name: "values",
+        kind: NodeKind::QueryConstructionValues,
         children: &[
             child("object", Atom::NODE_CONSTRUCTION_VALUES_OBJECT),
             child(
@@ -83,6 +100,7 @@ pub(crate) static MULTI: &[MultiConstruct] = &[
     },
     MultiConstruct {
         name: "map",
+        kind: NodeKind::SetMap,
         children: &[
             child("set", Atom::NODE_SET_MAP_SET),
             child("mapper", Atom::NODE_SET_MAP_MAPPER),
@@ -90,6 +108,7 @@ pub(crate) static MULTI: &[MultiConstruct] = &[
     },
     MultiConstruct {
         name: "filter",
+        kind: NodeKind::SetFilter,
         children: &[
             child("set", Atom::NODE_SET_FILTER_SET),
             child("predicate", Atom::NODE_SET_FILTER_FILTER),
@@ -97,6 +116,7 @@ pub(crate) static MULTI: &[MultiConstruct] = &[
     },
     MultiConstruct {
         name: "every",
+        kind: NodeKind::SetEvery,
         children: &[
             child("set", Atom::NODE_SET_EVERY_SET),
             child("predicate", Atom::NODE_SET_EVERY_PREDICATE),
@@ -104,6 +124,7 @@ pub(crate) static MULTI: &[MultiConstruct] = &[
     },
     MultiConstruct {
         name: "any",
+        kind: NodeKind::SetAny,
         children: &[
             child("set", Atom::NODE_SET_ANY_SET),
             child("predicate", Atom::NODE_SET_ANY_PREDICATE),
@@ -111,6 +132,7 @@ pub(crate) static MULTI: &[MultiConstruct] = &[
     },
     MultiConstruct {
         name: "fold_set",
+        kind: NodeKind::SetFold,
         children: &[
             child("set", Atom::NODE_SET_FOLD_SET),
             child("folder", Atom::NODE_SET_FOLD_FOLDER),
@@ -123,77 +145,198 @@ pub(crate) static MULTI: &[MultiConstruct] = &[
 pub(crate) static UNARY: &[UnaryConstruct] = &[
     UnaryConstruct {
         name: "count",
+        kind: NodeKind::SetCount,
         property: Atom::NODE_SET_COUNT,
     },
     UnaryConstruct {
         name: "unwrap",
+        kind: NodeKind::SetUnwrap,
         property: Atom::NODE_SET_UNWRAP_SET,
     },
     UnaryConstruct {
         name: "properties_of",
+        kind: NodeKind::PropertiesOf,
         property: Atom::NODE_PROPERTIES_OF,
     },
     UnaryConstruct {
         name: "composite_from_set",
+        kind: NodeKind::CompositeFromSet,
         property: Atom::NODE_COMPOSITE_FROM_SET,
     },
     UnaryConstruct {
         name: "has_a_set_item",
+        kind: NodeKind::HasASetItem,
         property: Atom::NODE_HAS_A_SET_ITEM,
     },
     UnaryConstruct {
         name: "atoms_with_property",
+        kind: NodeKind::QueryAtomsWithProperty,
         property: Atom::NODE_ATOMS_WITH_PROPERTY,
     },
     UnaryConstruct {
         name: "atoms_with_constructor",
+        kind: NodeKind::QueryAtomsWithConstructor,
         property: Atom::NODE_ATOMS_WITH_CONSTRUCTOR,
     },
     UnaryConstruct {
         name: "constructions",
+        kind: NodeKind::QueryConstructions,
         property: Atom::NODE_QUERY_CONSTRUCTIONS,
     },
     UnaryConstruct {
         name: "constructor_of",
+        kind: NodeKind::ConstructionConstructor,
         property: Atom::NODE_CONSTRUCTOR_OF_CONSTRUCTION,
     },
     UnaryConstruct {
         name: "value_of",
+        kind: NodeKind::ConstructionValue,
         property: Atom::NODE_VALUE_OF_CONSTRUCTION,
     },
     UnaryConstruct {
         name: "is_atom",
+        kind: NodeKind::IsAtom,
         property: Atom::NODE_IS_ATOM,
     },
     UnaryConstruct {
         name: "is_composite",
+        kind: NodeKind::IsComposite,
         property: Atom::NODE_IS_COMPOSITE,
     },
     UnaryConstruct {
         name: "is_construction",
+        kind: NodeKind::IsConstruction,
         property: Atom::NODE_IS_CONSTRUCTION,
     },
     UnaryConstruct {
         name: "is_integer",
+        kind: NodeKind::IsInteger,
         property: Atom::NODE_IS_INTEGER,
     },
     UnaryConstruct {
         name: "is_character",
+        kind: NodeKind::IsCharacter,
         property: Atom::NODE_IS_CHARACTER,
     },
     UnaryConstruct {
         name: "is_text",
+        kind: NodeKind::IsText,
         property: Atom::NODE_IS_TEXT,
     },
     UnaryConstruct {
         name: "is_byte",
+        kind: NodeKind::IsByte,
         property: Atom::NODE_IS_BYTE,
     },
     UnaryConstruct {
         name: "is_node",
+        kind: NodeKind::IsNode,
         property: Atom::NODE_IS_NODE,
     },
 ];
+
+/// The textual form a node kind is written with (`§7.2`, `§7.3`).
+///
+/// Every node kind has exactly one form. The mapping below is exhaustive: a new
+/// [`NodeKind`] does not compile until it is given a form.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Form {
+    /// A named construct from [`MULTI`] or [`UNARY`].
+    Construct(&'static str),
+    /// An infix binary operator.
+    Operator(&'static str),
+    /// A prefix unary operator.
+    Prefix(&'static str),
+    /// A binder (`|->` and `let`).
+    Binder,
+    /// A parameter reference (`$name`, `$^n`).
+    Parameter,
+    /// A function self-reference (`$~n`).
+    SelfReference,
+    /// A call by juxtaposition.
+    Call,
+    /// `literal`.
+    Literal,
+    /// `if … then … else`.
+    Conditional,
+    /// `build {…}`.
+    BuildSet,
+    /// `build ⟨…⟩` and the `build […]` shorthand.
+    BuildComposite,
+    /// `build (%constructor% ·· %value%)`.
+    BuildConstruction,
+}
+
+/// Declares the form table and its lookup from one list.
+///
+/// The `match` in [`form`] is exhaustive, so a new node kind is a compile
+/// error until it has a row, and the table can never be smaller than the
+/// lookup.
+#[cfg(test)]
+macro_rules! forms {
+    ($($kind:ident => $form:expr),* $(,)?) => {
+        /// The form of every node kind, in [`NodeKind`] declaration order.
+        pub(crate) static FORMS: &[(NodeKind, Form)] = &[$( (NodeKind::$kind, $form) ),*];
+
+        /// Returns the form `kind` is written with.
+        pub(crate) fn form(kind: NodeKind) -> Form {
+            match kind {
+                $( NodeKind::$kind => $form, )*
+            }
+        }
+    };
+}
+
+#[cfg(test)]
+forms! {
+    Function => Form::Binder,
+    Literal => Form::Literal,
+    FunctionSelfReference => Form::SelfReference,
+    Parameter => Form::Parameter,
+    Call => Form::Call,
+    SetCount => Form::Construct("count"),
+    PropertiesOf => Form::Construct("properties_of"),
+    CompositeFromSet => Form::Construct("composite_from_set"),
+    HasASetItem => Form::Construct("has_a_set_item"),
+    HasProperty => Form::Construct("has_property"),
+    Not => Form::Prefix("not"),
+    And => Form::Operator("and"),
+    Or => Form::Operator("or"),
+    Equal => Form::Operator("="),
+    Xor => Form::Operator("xor"),
+    Add => Form::Operator("+"),
+    SetUnion => Form::Operator("union"),
+    SetIntersection => Form::Operator("intersection"),
+    SetDifference => Form::Operator("difference"),
+    SetMap => Form::Construct("map"),
+    SetFilter => Form::Construct("filter"),
+    Less => Form::Operator("<"),
+    If => Form::Conditional,
+    SetUnwrap => Form::Construct("unwrap"),
+    Multiply => Form::Operator("*"),
+    IsAtom => Form::Construct("is_atom"),
+    SetEvery => Form::Construct("every"),
+    SetAny => Form::Construct("any"),
+    QueryAtomsWithProperty => Form::Construct("atoms_with_property"),
+    QueryAtomsWithConstructor => Form::Construct("atoms_with_constructor"),
+    QueryConstructionValues => Form::Construct("values"),
+    QueryConstructions => Form::Construct("constructions"),
+    SetContains => Form::Construct("contains"),
+    IsConstruction => Form::Construct("is_construction"),
+    IsComposite => Form::Construct("is_composite"),
+    IsInteger => Form::Construct("is_integer"),
+    IsCharacter => Form::Construct("is_character"),
+    IsText => Form::Construct("is_text"),
+    IsByte => Form::Construct("is_byte"),
+    IsNode => Form::Construct("is_node"),
+    SetFold => Form::Construct("fold_set"),
+    NewConstruction => Form::BuildConstruction,
+    NewSet => Form::BuildSet,
+    NewComposite => Form::BuildComposite,
+    ConstructionConstructor => Form::Construct("constructor_of"),
+    ConstructionValue => Form::Construct("value_of"),
+}
 
 /// The keywords that are not constructs.
 static KEYWORDS: &[&str] = &[
