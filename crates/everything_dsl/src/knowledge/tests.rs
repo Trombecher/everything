@@ -27,6 +27,7 @@ fn applies_removals_before_additions() {
             atom: Atom(1),
             object: Object::Atom(Atom(2)),
         }],
+        ..KnowledgeDocument::default()
     };
 
     document.apply(&mut knowledge);
@@ -54,6 +55,7 @@ fn changes_are_removals_then_additions() {
             atom: Atom(3),
             object: Object::Atom(Atom(4)),
         }],
+        ..KnowledgeDocument::default()
     };
 
     let changes: Vec<_> = document.changes().map(|(kind, _)| kind).collect();

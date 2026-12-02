@@ -52,17 +52,30 @@ pub fn print_change(kind: ChangeKind, statement: &Statement, aliases: &Aliases) 
 
 /// The text of a knowledge document.
 ///
-/// Removals are written first, then additions, because removals are applied
-/// before additions.
+/// Definitions are written first, in the order they were defined, followed by
+/// removals and then additions. Each definition is printed against the aliases
+/// that are available before it, so the result parses sequentially; the changes
+/// are printed against the supplied table plus the document's built-ins and
+/// definitions.
 #[must_use]
 pub fn print_knowledge(document: &KnowledgeDocument, aliases: &Aliases) -> String {
-    let mut printer = Printer::new(aliases);
+    let mut working = aliases.clone();
+    working.add_builtins_from(&document.aliases);
     let mut lines: Vec<String> = Vec::new();
 
+    for name in &document.definition_order {
+        let Some(object) = document.aliases.get(name) else {
+            continue;
+        };
+
+        // The name is inserted only after its object is printed: a definition
+        // must not refer to itself, and later definitions are not in scope yet.
+        lines.push(format!("{name} = {}", print_object(object, &working)));
+        let _ = working.insert(name.clone(), object.clone());
+    }
+
     for (kind, statement) in document.changes() {
-        printer.out.clear();
-        printer.write_statement(kind, statement);
-        lines.push(printer.out.clone());
+        lines.push(print_change(kind, statement, &working));
     }
 
     if lines.is_empty() {

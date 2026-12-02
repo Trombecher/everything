@@ -86,7 +86,8 @@ impl Parser<'_> {
             ));
         }
 
-        self.definitions.insert(name, object);
+        self.definitions.insert(name.clone(), object);
+        self.definition_order.push(name);
 
         Ok(())
     }

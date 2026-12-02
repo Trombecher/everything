@@ -1,5 +1,7 @@
 use everything::knowledge::{Knowledge, Statement};
 
+use crate::alias::Aliases;
+
 #[cfg(test)]
 mod tests;
 
@@ -14,6 +16,18 @@ pub struct KnowledgeDocument {
     pub removals: Vec<Statement>,
     /// The statements to add, in the order they were written.
     pub additions: Vec<Statement>,
+    /// The aliases used to print the document: the supplied table plus the
+    /// definitions of this document.
+    ///
+    /// Aliases are text, not knowledge. They do not affect [`Self::apply`],
+    /// [`Self::changes`], or [`Self::is_empty`].
+    pub aliases: Aliases,
+    /// The names of the definitions in the order they were written.
+    ///
+    /// Definitions are sequential: a definition may only refer to names that
+    /// were defined before it. The order is therefore not recoverable from the
+    /// alias table, which sorts its definitions by name.
+    pub definition_order: Vec<String>,
 }
 
 impl KnowledgeDocument {

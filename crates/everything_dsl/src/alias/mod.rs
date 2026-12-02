@@ -112,6 +112,17 @@ impl Aliases {
         Ok(())
     }
 
+    /// Adds the built-in aliases of `other` that this table does not have yet.
+    ///
+    /// Existing built-ins are kept, so the receiver's names stay canonical.
+    pub(crate) fn add_builtins_from(&mut self, other: &Self) {
+        for (name, object) in &other.builtins {
+            self.builtins
+                .entry(name.clone())
+                .or_insert_with(|| object.clone());
+        }
+    }
+
     /// Returns the object that `name` is an alias for.
     ///
     /// Definitions and built-ins have disjoint names, so the lookup order is not

@@ -113,6 +113,8 @@ fn knowledge_documents_return_their_definitions() {
 
     assert_eq!(parsed.aliases.get("x"), Some(&Object::Atom(Atom(9))));
     assert_eq!(parsed.aliases.get("kept"), Some(&Object::Atom(Atom(3))));
+    assert_eq!(parsed.value.aliases, parsed.aliases);
+    assert_eq!(parsed.value.definition_order, ["x"]);
 }
 
 #[test]

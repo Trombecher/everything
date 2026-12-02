@@ -128,7 +128,14 @@ pub fn parse_knowledge(
         parser.skip_newlines();
     }
 
-    Ok(parser.with_aliases(document))
+    let aliases = parser.merged_aliases();
+    document.aliases = aliases.clone();
+    document.definition_order = parser.definition_order.clone();
+
+    Ok(Parsed {
+        value: document,
+        aliases,
+    })
 }
 
 struct Parser<'a> {
@@ -137,6 +144,8 @@ struct Parser<'a> {
     aliases: &'a Aliases,
     knowledge: &'a Knowledge,
     definitions: BTreeMap<String, Object>,
+    /// The names of `definitions` in the order they were parsed.
+    definition_order: Vec<String>,
     bindings: Vec<Option<String>>,
     /// Set while compiling the operand of a `literal`.
     ///
@@ -153,6 +162,7 @@ impl<'a> Parser<'a> {
             aliases,
             knowledge,
             definitions: BTreeMap::new(),
+            definition_order: Vec::new(),
             bindings: Vec::new(),
             quoted: false,
         }
@@ -191,6 +201,14 @@ impl<'a> Parser<'a> {
     /// Returns `value` together with the alias table extended by the
     /// definitions of this document.
     fn with_aliases<T>(&self, value: T) -> Parsed<T> {
+        let aliases = self.merged_aliases();
+
+        Parsed { value, aliases }
+    }
+
+    /// Returns the supplied alias table extended by the definitions of this
+    /// document.
+    fn merged_aliases(&self) -> Aliases {
         let mut aliases = self.aliases.clone();
 
         for (name, object) in &self.definitions {
@@ -200,7 +218,7 @@ impl<'a> Parser<'a> {
             let _ = aliases.insert(name.clone(), object.clone());
         }
 
-        Parsed { value, aliases }
+        aliases
     }
 
     fn token(&self) -> &'a Token {
