@@ -25,6 +25,7 @@ thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt"] }
 
 [dev-dependencies]
+blake3 = "1.8.7"
 everything = { path = "../everything" }
 everything_db = { path = "../everything_db" }
 everything_server = { path = "../everything_server" }

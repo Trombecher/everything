@@ -161,18 +161,21 @@ The other endpoint commands have fixed request shapes:
 | `delete-iterator` | JSON `{token}` | None. |
 | `serving-path` | none | None. |
 | `known-atoms` | none (`GET`) | Renders the bare JSON array as `@id` lines or JSON. |
+| `blob put` | raw bytes (`POST`) | None; binary. |
+| `blob get` | none (`GET`) | None; binary. |
+| `blob list` | none (`GET`) | Renders the bare JSON array as id lines or JSON. |
 | `validate` | none (`POST`) | Renders the final NDJSON response as a verdict or JSON. |
 
-None of these sends Agent Text. `known-atoms` and `validate` are fixed JSON or
-NDJSON on the wire, and the CLI only renders them.
+None of these sends Agent Text. `known-atoms`, `blob list`, and `validate` are
+fixed JSON or NDJSON on the wire, and the CLI only renders them.
 
 `--raw` changes DSL output only: instead of the rendered result, it prints the
 underlying JSON response. That applies to `evaluate`, `values-of`,
 `construction-values`, and `iterator-values` (one pretty-printed response per
-page), to the bare array of `known-atoms` (ignoring its limits), and to the
-final validation response of `validate` (the NDJSON progress stream is not
-printed). It has no effect in JSON mode and no effect on commands that print no
-DSL rendering.
+page), to the bare array of `known-atoms` (ignoring its limits) and of
+`blob list`, and to the final validation response of `validate` (the NDJSON
+progress stream is not printed). It has no effect in JSON mode and no effect on
+commands that print no DSL rendering.
 
 ## Commands
 
@@ -187,6 +190,9 @@ DSL rendering.
 | `delete-iterator TOKEN` | token | `ok` | Always succeeds, even for an unknown token; ignores `--format`. |
 | `known-atoms` | `--limit`, `--all` | one `@id` per line | Defaults to the first 200 atoms; `--all` removes the limit. |
 | `serving-path` | none | path | The knowledge base the server is serving; ignores `--format`. |
+| `blob put FILE` | file, or `-` for standard input | the blob id | Uploads raw bytes; prints one 64-character lowercase hex id. |
+| `blob get ID` | id, `-o/--output PATH` | the raw bytes | Writes stdout without a newline; ignores `--format`. |
+| `blob list` | none | one id per line | `--format json` or `--raw` prints the JSON array. |
 | `validate` | `--progress` | `valid: N statements` or `invalid: …` | `--progress` writes progress events to stderr. |
 
 `construction-values` takes the endpoint body as written, which is the two-item
@@ -322,6 +328,59 @@ exhausted: true
 
 `--all` is bounded to 10,000 pages. That is a safety net, not a paging
 strategy: a large set is still a large result.
+
+## Blobs
+
+The server stores opaque bytes beside the knowledge base. A blob id is the
+BLAKE3-256 hash of the content as exactly 64 lowercase hexadecimal characters.
+The commands read and write binary data; they do not go through the DSL or JSON
+object format.
+
+Upload a file and print its id:
+
+```sh
+everything_client blob put logo.png
+```
+
+```text
+3f0c…
+```
+
+`-` reads standard input as bytes, not as UTF-8 text:
+
+```sh
+tar -czf - src | everything_client blob put -
+```
+
+Download to a file with `-o`. Existing parent directories are required; the
+client does not create them:
+
+```sh
+everything_client blob get 3f0c… -o downloads/logo.png
+```
+
+Without `-o`, the raw bytes go to standard output and no newline is appended.
+Redirect or pipe them when the content is not text:
+
+```sh
+everything_client blob get 3f0c… > logo.png
+```
+
+List the stored ids, one per line:
+
+```sh
+everything_client blob list
+```
+
+`--format json` or `--raw` prints the JSON array instead. `blob get` ignores
+`--format` because its output is always the bytes. Uploads are deduplicated, so
+putting the same content twice prints the same id.
+
+The server's default upload limit is 256 MiB; a larger body is rejected with
+`413`. The server must be running the knowledge base that owns the blob
+directory: blobs live in `<knowledge base path>.blobs`, not in the knowledge
+base file, and the client cannot reach them through a server that serves a
+different knowledge base.
 
 ## JSON mode
 
@@ -492,6 +551,8 @@ a callback. The full surface is in the
 
 - [Agent Text Format](../spec/Agent%20Text%20Format.md) — the normative text
   grammar and the objects it denotes.
+- [Blob Store](../spec/Blob%20Store.md) — the on-disk layout of the blob
+  directory that the `blob` commands use.
 - [Using the Knowledge Server](README.md) — the protocol: endpoints, paging,
   errors, and a worked transaction.
 - [Grammar card](grammar.md) — a one-page construct reference.

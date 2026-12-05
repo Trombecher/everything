@@ -81,6 +81,10 @@ itself.
 | `POST iteratorValues` | JSON `{token, skip?, limit}` | `{"objects":…,"exhausted":…}` |
 | `POST deleteIterator` | JSON `{token}` | `204 No Content` |
 | `GET knownAtoms` | — | JSON array of decimal atom ids |
+| `POST blobs` | raw bytes | `201` with `{"id":"<hex>"}` |
+| `GET blobs` | — | JSON array of blob ids |
+| `GET blobs/{id}` | — | the blob bytes |
+| `HEAD blobs/{id}` | — | size headers, no body |
 
 Administrative endpoints (`GET servingPath`, `POST validate`, `POST compact`,
 `POST clear`) are described at the end.
@@ -271,6 +275,33 @@ one place where the text format has no equivalent. Use it to discover whether an
 atom exists, then address it as `@<id>`. A `name` statement does not provide a
 text alias for the atom.
 
+### Blobs
+
+Blobs are opaque bytes stored next to the knowledge base file. They are
+content-addressed: an id is the BLAKE3-256 hash of the content written as
+exactly 64 lowercase hexadecimal characters, so the same bytes always have the
+same id.
+
+| route | behaviour |
+| --- | --- |
+| `POST /api/v1/blobs` | Raw body, `Content-Type: application/octet-stream`. Responds `201 Created` with `{"id": "<hex>"}`. |
+| `GET /api/v1/blobs` | All ids as a JSON array of hex strings, sorted; unpaged. |
+| `GET /api/v1/blobs/{id}` | The bytes, with `ETag`, `Cache-Control: immutable`, `Accept-Ranges: bytes`, and single-range support. |
+| `HEAD /api/v1/blobs/{id}` | The same headers and `Content-Length`, without a body. |
+
+Uploading content that is already stored returns the existing id and writes
+nothing. A blob may be uploaded before any statement refers to it: uploading and
+storing the reference are separate requests, and unreferenced blobs are kept.
+Blob ids are not atoms and never appear in `evaluate`, `valuesOf`, or
+`constructionValues`; the knowledge base file stores no blob data.
+
+`GET` and `HEAD` answer `400` for a malformed id and `404` for an unknown id. A
+range that lies beyond the content is `416`, with a `Content-Range` header of
+the form `bytes */<length>`. The server may answer an upload larger than its
+configured limit with `413`; the default limit is 256 MiB.
+
+The on-disk layout is specified in [Blob Store](../spec/Blob%20Store.md).
+
 ## Aliases
 
 An alias is a name used in text. Aliases are compiled away before objects are
@@ -340,8 +371,10 @@ knowledge, and the definitions do not carry over to another request.
 
 | status | cause |
 | --- | --- |
-| `400` | unknown `format`, a body that is not UTF-8, a JSON body that does not parse, or a `constructionValues` request that is not a two-element list |
-| `404` | unknown iterator token |
+| `400` | unknown `format`, a body that is not UTF-8, a JSON body that does not parse, a `constructionValues` request that is not a two-element list, or a malformed blob id |
+| `404` | an unknown iterator token or an unknown blob |
+| `413` | an upload larger than the configured blob limit |
+| `416` | a `Range` that cannot be satisfied |
 | `422` | the document does not compile |
 | `500` | the knowledge store failed |
 
@@ -482,6 +515,10 @@ add david is age ·· 43
 ## See also
 
 - [Agent Text Format](../spec/Agent%20Text%20Format.md) — the normative grammar.
+- [Blob Store](../spec/Blob%20Store.md) — the normative on-disk layout of the
+  sibling blob directory.
+- [Blob Storage](../design/Blob%20Storage.md) — why blobs are stored beside the
+  knowledge base and how they are served.
 - [Computation in Agent Text Format](computation.md) — how objects evaluate,
   translated from [Chapter 3](../public/3%20-%20Computation.md).
 - [Grammar card](grammar.md) — a one-page construct reference.

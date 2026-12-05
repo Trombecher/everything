@@ -1,11 +1,13 @@
+use std::str::FromStr;
+
 use clap::Parser;
 use clap::error::ErrorKind;
-use everything_client::{DslEvaluateResponse, DslIteratorPage, DslValues, JsonAtom};
+use everything_client::{DslEvaluateResponse, DslIteratorPage, DslValues, JsonAtom, JsonBlobId};
 
 use super::{
     DEFAULT_KNOWN_ATOMS_LIMIT, KnownAtomsOutput, MAX_ITERATOR_PAGES, ensure_page_capacity,
-    format_atom_ids, format_evaluate, format_iterator_page, format_values, page_is_empty,
-    resolve_input, select_known_atoms, truncate_atoms,
+    format_atom_ids, format_blob_ids, format_evaluate, format_iterator_page, format_values,
+    page_is_empty, resolve_input, select_known_atoms, truncate_atoms,
 };
 use crate::cli::{Cli, Command, Format, normalized_server};
 
@@ -110,6 +112,17 @@ fn formats_atom_ids_one_per_line() {
     let atoms = [JsonAtom(1), JsonAtom(2)];
 
     assert_eq!(format_atom_ids(&atoms), "@1\n@2");
+}
+
+#[test]
+fn formats_blob_ids_one_per_line() {
+    let first = JsonBlobId::from_str(&"a".repeat(64)).unwrap();
+    let second = JsonBlobId::from_str(&"b".repeat(64)).unwrap();
+
+    assert_eq!(
+        format_blob_ids(&[first, second]),
+        format!("{first}\n{second}")
+    );
 }
 
 #[test]

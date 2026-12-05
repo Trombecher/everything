@@ -8,7 +8,10 @@ mod tests;
 
 use std::time::Duration;
 
-use everything_wire::{JsonAtom, JsonIteratorToken, JsonValidationEvent, JsonValidationResponse};
+use everything_wire::{
+    JsonAtom, JsonBlobId, JsonBlobUploadResponse, JsonIteratorToken, JsonValidationEvent,
+    JsonValidationResponse,
+};
 use reqwest::{RequestBuilder, Response, StatusCode, Url};
 use serde::de::DeserializeOwned;
 
@@ -128,6 +131,44 @@ impl EverythingClient {
         self.send_text(request).await
     }
 
+    /// Uploads a blob and returns the id that the server computed.
+    ///
+    /// The id is the BLAKE3-256 hash of the content, so uploading the same
+    /// bytes twice yields the same id.
+    pub async fn put_blob(&self, bytes: Vec<u8>) -> Result<JsonBlobId, Error> {
+        let request = self
+            .http
+            .post(self.endpoint("blobs"))
+            .timeout(self.timeout)
+            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+            .body(bytes);
+        let response: JsonBlobUploadResponse = self.send_json(request).await?;
+
+        Ok(response.id)
+    }
+
+    /// Downloads a blob and returns its bytes.
+    pub async fn get_blob(&self, id: JsonBlobId) -> Result<Vec<u8>, Error> {
+        let request = self
+            .http
+            .get(self.endpoint(&format!("blobs/{id}")))
+            .timeout(self.timeout);
+
+        self.send_bytes(request).await
+    }
+
+    /// Returns the canonical URL of a blob.
+    pub fn blob_url(&self, id: JsonBlobId) -> Url {
+        self.endpoint(&format!("blobs/{id}"))
+    }
+
+    /// Returns the ids of all stored blobs, sorted by the server.
+    pub async fn blob_ids(&self) -> Result<Vec<JsonBlobId>, Error> {
+        let request = self.http.get(self.endpoint("blobs")).timeout(self.timeout);
+
+        self.send_json(request).await
+    }
+
     /// Validates the complete knowledge and reports progress.
     ///
     /// `on_progress` is called for every progress event with the number of
@@ -178,6 +219,14 @@ impl EverythingClient {
         let response = Self::ensure_success(response).await?;
 
         response.text().await.map_err(Error::Transport)
+    }
+
+    /// Sends a request and returns its body as bytes.
+    async fn send_bytes(&self, request: RequestBuilder) -> Result<Vec<u8>, Error> {
+        let response = request.send().await.map_err(Error::Transport)?;
+        let response = Self::ensure_success(response).await?;
+
+        Ok(response.bytes().await.map_err(Error::Transport)?.to_vec())
     }
 
     /// Sends a request that has no response body.

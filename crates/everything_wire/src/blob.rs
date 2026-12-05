@@ -11,6 +11,13 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct JsonBlobId(BlobId);
 
+/// The response body of a successful blob upload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JsonBlobUploadResponse {
+    /// The id that the server computed for the uploaded content.
+    pub id: JsonBlobId,
+}
+
 impl JsonBlobId {
     /// Returns the blob id that this wire value denotes.
     #[must_use]

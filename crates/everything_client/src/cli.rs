@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use everything_client::{EverythingClient, context};
+use everything_client::{EverythingClient, JsonBlobId, context};
 
 use crate::commands::{self, Error};
 use crate::output;
@@ -160,6 +160,13 @@ pub enum Command {
     #[command(name = "serving-path")]
     ServingPath,
 
+    /// Upload, download, and list blobs.
+    Blob {
+        /// The blob command to run.
+        #[command(subcommand)]
+        command: BlobCommand,
+    },
+
     /// Validate the complete knowledge.
     ///
     /// With --raw, prints the final validation response JSON only; the NDJSON
@@ -169,6 +176,29 @@ pub enum Command {
         #[arg(long)]
         progress: bool,
     },
+}
+
+/// A blob store command.
+#[derive(Debug, Subcommand)]
+pub enum BlobCommand {
+    /// Upload a file and print the resulting blob id.
+    Put {
+        /// The file to upload; `-` reads standard input.
+        file: PathBuf,
+    },
+
+    /// Download a blob.
+    Get {
+        /// The blob id: exactly 64 lowercase hexadecimal characters.
+        id: JsonBlobId,
+
+        /// Write the bytes to this file instead of standard output.
+        #[arg(short, long, value_name = "PATH")]
+        output: Option<PathBuf>,
+    },
+
+    /// List the stored blob ids.
+    List,
 }
 
 /// The input of an endpoint command.
@@ -244,6 +274,13 @@ impl Cli {
                 commands::known_atoms(&client, format, raw, limit, all).await
             }
             Command::ServingPath => commands::serving_path(&client).await,
+            Command::Blob { command } => match command {
+                BlobCommand::Put { file } => commands::blob_put(&client, &file).await,
+                BlobCommand::Get { id, output } => {
+                    commands::blob_get(&client, id, output.as_deref()).await
+                }
+                BlobCommand::List => commands::blob_list(&client, format, raw).await,
+            },
             Command::Validate { progress } => {
                 commands::validate(&client, format, raw, progress).await
             }

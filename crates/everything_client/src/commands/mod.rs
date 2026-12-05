@@ -11,7 +11,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use everything_client::{
-    DslEvaluateResponse, DslIteratorPage, DslValues, EverythingClient, JsonAtom,
+    DslEvaluateResponse, DslIteratorPage, DslValues, EverythingClient, JsonAtom, JsonBlobId,
     JsonChangeStatementsRequest, JsonConstructionValuesRequest, JsonObject, JsonValidationResponse,
 };
 
@@ -51,6 +51,16 @@ pub enum Error {
     /// Standard output could not be written.
     #[error("failed to write standard output: {0}")]
     Write(#[from] io::Error),
+
+    /// The output file could not be written.
+    #[error("failed to write `{}`: {source}", path.display())]
+    WriteFile {
+        /// The path that was written.
+        path: PathBuf,
+
+        /// The underlying error.
+        source: io::Error,
+    },
 
     /// A JSON input or output document was invalid.
     #[error("invalid JSON: {0}")]
@@ -340,6 +350,56 @@ pub async fn serving_path(client: &EverythingClient) -> Result<(), Error> {
     Ok(())
 }
 
+/// Uploads a file or standard input and prints the resulting blob id.
+pub async fn blob_put(client: &EverythingClient, file: &Path) -> Result<(), Error> {
+    let bytes = read_blob_source(file)?;
+    let id = client.put_blob(bytes).await?;
+
+    output::line(&id.to_string())?;
+
+    Ok(())
+}
+
+/// Downloads a blob to a file or to standard output.
+///
+/// The bytes are written unchanged; no newline is appended.
+pub async fn blob_get(
+    client: &EverythingClient,
+    id: JsonBlobId,
+    output_path: Option<&Path>,
+) -> Result<(), Error> {
+    let bytes = client.get_blob(id).await?;
+
+    match output_path {
+        Some(path) => {
+            fs::write(path, bytes).map_err(|source| Error::WriteFile {
+                path: path.to_owned(),
+                source,
+            })?;
+        }
+        None => output::write(&bytes)?,
+    }
+
+    Ok(())
+}
+
+/// Lists the stored blob ids.
+pub async fn blob_list(client: &EverythingClient, format: Format, raw: bool) -> Result<(), Error> {
+    let ids = client.blob_ids().await?;
+
+    if raw || format == Format::Json {
+        return print_json(&ids);
+    }
+
+    if ids.is_empty() {
+        return Ok(());
+    }
+
+    output::line(&format_blob_ids(&ids))?;
+
+    Ok(())
+}
+
 /// Validates the knowledge and prints the verdict.
 pub async fn validate(
     client: &EverythingClient,
@@ -431,6 +491,14 @@ fn format_atom_ids(atoms: &[JsonAtom]) -> String {
         .join("\n")
 }
 
+/// Renders blob ids one per line.
+fn format_blob_ids(ids: &[JsonBlobId]) -> String {
+    ids.iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Applies an optional limit and returns a note when the list was truncated.
 fn truncate_atoms(atoms: &[JsonAtom], limit: Option<usize>) -> (&[JsonAtom], Option<String>) {
     let Some(limit) = limit else {
@@ -486,6 +554,24 @@ fn resolve_args(args: &InputArgs) -> Result<String, Error> {
     let mut stdin = io::stdin().lock();
 
     resolve_input(args.input.as_deref(), args.file.as_deref(), &mut stdin)
+}
+
+/// Reads a blob source as bytes, treating `-` as standard input.
+fn read_blob_source(path: &Path) -> Result<Vec<u8>, Error> {
+    if path == Path::new("-") {
+        let mut bytes = Vec::new();
+        io::stdin()
+            .lock()
+            .read_to_end(&mut bytes)
+            .map_err(Error::ReadStdin)?;
+
+        return Ok(bytes);
+    }
+
+    fs::read(path).map_err(|source| Error::ReadFile {
+        path: path.to_owned(),
+        source,
+    })
 }
 
 /// Parses a JSON input document.

@@ -17,9 +17,8 @@ use axum::{
     response::Response,
 };
 use everything_blobs::{BlobId, BlobStore};
-use everything_wire::JsonBlobId;
+use everything_wire::{JsonBlobId, JsonBlobUploadResponse};
 use fallible_iterator::FallibleIterator;
-use serde::Serialize;
 use tokio::{
     io::{AsyncReadExt, AsyncSeekExt},
     sync::mpsc,
@@ -36,12 +35,6 @@ mod tests;
 /// blocking writer.
 const UPLOAD_CHANNEL_CAPACITY: usize = 8;
 
-/// The body of a successful upload.
-#[derive(Serialize)]
-pub(crate) struct UploadBlobResponse {
-    id: JsonBlobId,
-}
-
 /// Stores a blob from the raw request body.
 ///
 /// The body is streamed: chunks are passed through a bounded channel to a
@@ -52,7 +45,7 @@ pub(crate) struct UploadBlobResponse {
 pub async fn upload_blob(
     State(state): State<Arc<WebServerState>>,
     body: Body,
-) -> Result<(StatusCode, Json<UploadBlobResponse>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<JsonBlobUploadResponse>), (StatusCode, String)> {
     let store = state.blobs().await;
     let max_blob_size = state.max_blob_size();
     let (sender, receiver) = mpsc::channel(UPLOAD_CHANNEL_CAPACITY);
@@ -119,7 +112,7 @@ pub async fn upload_blob(
 
     Ok((
         StatusCode::CREATED,
-        Json(UploadBlobResponse { id: id.into() }),
+        Json(JsonBlobUploadResponse { id: id.into() }),
     ))
 }
 

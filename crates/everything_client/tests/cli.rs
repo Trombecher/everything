@@ -73,7 +73,7 @@ async fn run_raw_with_env(
         .expect("the client output is readable");
 
     RunOutput {
-        stdout: String::from_utf8(output.stdout.clone()).expect("stdout is UTF-8"),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
         stderr: String::from_utf8(output.stderr.clone()).expect("stderr is UTF-8"),
         output,
     }
@@ -547,5 +547,98 @@ async fn rejects_a_zero_limit() {
         iterator.stderr.contains("limit must be greater than zero"),
         "the stderr is {}",
         iterator.stderr
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn blobs_round_trip_through_the_cli() {
+    let server = TestServer::start().await;
+    let directory = tempfile::tempdir().expect("the temporary directory is created");
+    let source = directory.path().join("source.bin");
+    let bytes = b"\x00binary\xffcontent\n";
+    std::fs::write(&source, bytes).expect("the source file is written");
+
+    let put = run(
+        &server.url(),
+        &["blob", "put", source.to_str().expect("the path is UTF-8")],
+        None,
+    )
+    .await;
+    assert!(put.success(), "the stderr is {}", put.stderr);
+
+    let id = put.stdout.trim().to_owned();
+    assert_eq!(id, blake3::hash(bytes).to_hex().as_str());
+    assert_eq!(put.stdout, format!("{id}\n"));
+
+    let list = run(&server.url(), &["blob", "list"], None).await;
+    assert!(list.success(), "the stderr is {}", list.stderr);
+    assert_eq!(list.stdout, format!("{id}\n"));
+
+    let json = run(&server.url(), &["--format", "json", "blob", "list"], None).await;
+    assert!(json.success(), "the stderr is {}", json.stderr);
+
+    let parsed: serde_json::Value = serde_json::from_str(&json.stdout).expect("the stdout is JSON");
+    assert_eq!(parsed, serde_json::json!([id.clone()]));
+
+    let raw = run(&server.url(), &["--raw", "blob", "list"], None).await;
+    assert!(raw.success(), "the stderr is {}", raw.stderr);
+    assert_eq!(raw.stdout, json.stdout);
+
+    let download = directory.path().join("download.bin");
+    let get = run(
+        &server.url(),
+        &[
+            "blob",
+            "get",
+            &id,
+            "-o",
+            download.to_str().expect("the path is UTF-8"),
+        ],
+        None,
+    )
+    .await;
+    assert!(get.success(), "the stderr is {}", get.stderr);
+    assert!(get.stdout.is_empty(), "the stdout is {}", get.stdout);
+    assert_eq!(
+        std::fs::read(&download).expect("the download is readable"),
+        bytes
+    );
+
+    let stdout = run(&server.url(), &["blob", "get", &id], None).await;
+    assert!(stdout.success(), "the stderr is {}", stdout.stderr);
+    assert_eq!(stdout.output.stdout, bytes);
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn blob_put_reads_standard_input() {
+    let server = TestServer::start().await;
+    let input = "\u{0}from stdin\n";
+
+    let put = run(&server.url(), &["blob", "put", "-"], Some(input)).await;
+
+    assert!(put.success(), "the stderr is {}", put.stderr);
+    assert_eq!(
+        put.stdout.trim(),
+        blake3::hash(input.as_bytes()).to_hex().as_str()
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn malformed_blob_ids_are_usage_errors() {
+    let run = run_raw(
+        &["blob".to_owned(), "get".to_owned(), "not-a-blob".to_owned()],
+        None,
+    )
+    .await;
+
+    assert_eq!(run.code(), Some(2));
+    assert!(
+        run.stderr.contains("invalid blob id"),
+        "the stderr is {}",
+        run.stderr
     );
 }

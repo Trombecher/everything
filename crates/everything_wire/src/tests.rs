@@ -449,6 +449,23 @@ fn blob_ids_round_trip_as_bare_hex_strings() {
 }
 
 #[test]
+fn blob_upload_responses_round_trip() {
+    let id = "0123456789abcdef".repeat(4);
+    let response = JsonBlobUploadResponse {
+        id: JsonBlobId::from_str(&id).expect("the blob id is valid"),
+    };
+
+    let encoded = serde_json::to_string(&response).expect("the response serializes");
+
+    assert_eq!(encoded, format!(r#"{{"id":"{id}"}}"#));
+
+    let decoded: JsonBlobUploadResponse =
+        serde_json::from_str(&encoded).expect("the response deserializes");
+
+    assert_eq!(decoded, response);
+}
+
+#[test]
 fn blob_id_deserialization_is_strict() {
     let valid = "a".repeat(64);
     let uppercase = "A".repeat(64);
