@@ -7,7 +7,9 @@ use std::{
 
 use axum::http::{Method, header};
 use everything_db::PersistentKnowledge;
-use everything_server::{BaseKnowledge, KnowledgeServer, ServerOptions, seed_base_knowledge};
+use everything_server::{
+    BaseKnowledge, DEFAULT_MAX_BLOB_SIZE, KnowledgeServer, ServerOptions, seed_base_knowledge,
+};
 use tower_http::cors::{Any, CorsLayer};
 
 const DEFAULT_PORT: u16 = 3000;
@@ -55,8 +57,9 @@ struct Options {
 /// proxy that restricts origins.
 fn cors_layer() -> CorsLayer {
     CorsLayer::new()
-        .allow_methods([Method::GET, Method::POST])
-        .allow_headers([header::CONTENT_TYPE, header::CONTENT_LENGTH])
+        .allow_methods([Method::GET, Method::POST, Method::HEAD])
+        .allow_headers([header::CONTENT_TYPE, header::CONTENT_LENGTH, header::RANGE])
+        .expose_headers([header::ETAG, header::ACCEPT_RANGES, header::CONTENT_RANGE])
         .allow_origin(Any)
 }
 
@@ -180,6 +183,7 @@ async fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
         ServerOptions {
             bind_address: SocketAddr::new(bind, port),
             cors: cors_layer(),
+            max_blob_size: DEFAULT_MAX_BLOB_SIZE,
         },
     )
     .await?;

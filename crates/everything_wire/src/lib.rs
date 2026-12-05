@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod blob;
 mod change;
 mod iterator;
 mod object;
@@ -15,6 +16,7 @@ mod validation;
 #[cfg(test)]
 mod tests;
 
+pub use blob::JsonBlobId;
 pub use change::JsonChangeStatementsRequest;
 pub use iterator::{
     DslEvaluateResponse, DslIteratorPage, DslValues, JsonEvaluateResponse, JsonIteratorPage,

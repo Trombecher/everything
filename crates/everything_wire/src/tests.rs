@@ -8,6 +8,7 @@ use everything::{
     },
     num_bigint::BigInt,
 };
+use everything_blobs::BlobId;
 
 use crate::validation::{JsonInvalidObjectError, JsonInvalidPropertyError};
 use crate::*;
@@ -427,6 +428,44 @@ fn validation_object_errors_keep_the_construction_context() {
     assert_eq!(json["construction"]["type"], "construction");
     assert_eq!(json["cause"]["kind"], "notAPropertyConstructor");
     assert_eq!(json["cause"]["constructor"]["type"], "atom");
+}
+
+#[test]
+fn blob_ids_round_trip_as_bare_hex_strings() {
+    let id = "0123456789abcdef".repeat(4);
+    let blob_id = JsonBlobId::from_str(&id).expect("the blob id is valid");
+
+    assert_eq!(blob_id.to_string(), id);
+
+    let encoded = serde_json::to_string(&blob_id).expect("the blob id serializes");
+
+    assert_eq!(encoded, format!("\"{id}\""));
+
+    let decoded: JsonBlobId = serde_json::from_str(&encoded).expect("the blob id deserializes");
+
+    assert_eq!(decoded, blob_id);
+    assert_eq!(BlobId::from(decoded).to_string(), id);
+    assert_eq!(decoded.inner().to_string(), id);
+}
+
+#[test]
+fn blob_id_deserialization_is_strict() {
+    let valid = "a".repeat(64);
+    let uppercase = "A".repeat(64);
+    let too_short = "a".repeat(63);
+    let non_hex = format!("{}g", "a".repeat(63));
+
+    for invalid in [uppercase, too_short, non_hex] {
+        let json = format!("\"{invalid}\"");
+        let error = serde_json::from_str::<JsonBlobId>(&json)
+            .expect_err("the blob id must be rejected")
+            .to_string();
+
+        assert!(error.contains("invalid blob id"), "{error}");
+    }
+
+    assert!(serde_json::from_str::<JsonBlobId>(&format!("\"{valid}\"")).is_ok());
+    assert!(serde_json::from_str::<JsonBlobId>("42").is_err());
 }
 
 #[test]

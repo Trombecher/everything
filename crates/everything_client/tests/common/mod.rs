@@ -3,7 +3,9 @@
 use std::{net::SocketAddr, path::PathBuf};
 
 use everything_db::PersistentKnowledge;
-use everything_server::{BaseKnowledge, KnowledgeServer, ServerOptions, seed_base_knowledge};
+use everything_server::{
+    BaseKnowledge, DEFAULT_MAX_BLOB_SIZE, KnowledgeServer, ServerOptions, seed_base_knowledge,
+};
 use tempfile::TempDir;
 use tower_http::cors::CorsLayer;
 
@@ -45,6 +47,7 @@ impl TestServer {
             ServerOptions {
                 bind_address: SocketAddr::from(([127, 0, 0, 1], 0)),
                 cors: CorsLayer::new(),
+                max_blob_size: DEFAULT_MAX_BLOB_SIZE,
             },
         )
         .await

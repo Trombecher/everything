@@ -149,6 +149,7 @@ impl BlobId {
 /// Blobs are named by the lowercase hexadecimal BLAKE3 hash of their content
 /// and live in two levels of prefix directories below the root. Files that are
 /// still being written live in the `.tmp` directory below the root.
+#[derive(Clone)]
 pub struct BlobStore {
     root: PathBuf,
 }

@@ -5,10 +5,15 @@ use everything::{
     model::{Atom, Composite, Construction, Object},
 };
 use everything_db::{PersistentKnowledge, StatementChange};
-use everything_server::{BaseKnowledge, KnowledgeServer, ServerOptions, seed_base_knowledge};
+use everything_server::{
+    BaseKnowledge, DEFAULT_MAX_BLOB_SIZE, KnowledgeServer, ServerOptions, seed_base_knowledge,
+};
 use reqwest::{
     Client, Method, Response, StatusCode,
-    header::{ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN},
+    header::{
+        ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL,
+        CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, HeaderMap, ORIGIN,
+    },
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -34,9 +39,22 @@ impl TestServer {
         Self::start_with_cors(seed, CorsLayer::new()).await
     }
 
+    /// Starts a server with the given maximum blob size.
+    async fn start_with_max_blob_size(max_blob_size: u64) -> Self {
+        Self::start_with_cors_and_max_blob_size(|_| {}, CorsLayer::new(), max_blob_size).await
+    }
+
     /// Starts a server after `seed` has been applied to the freshly created
     /// knowledge base, with the given cross-origin policy.
     async fn start_with_cors(seed: impl FnOnce(&mut PersistentKnowledge), cors: CorsLayer) -> Self {
+        Self::start_with_cors_and_max_blob_size(seed, cors, DEFAULT_MAX_BLOB_SIZE).await
+    }
+
+    async fn start_with_cors_and_max_blob_size(
+        seed: impl FnOnce(&mut PersistentKnowledge),
+        cors: CorsLayer,
+        max_blob_size: u64,
+    ) -> Self {
         let directory = tempfile::tempdir().expect("the temporary directory is created");
         let path = directory.path().join("knowledge.everything");
 
@@ -49,6 +67,7 @@ impl TestServer {
             ServerOptions {
                 bind_address: SocketAddr::from(([127, 0, 0, 1], 0)),
                 cors,
+                max_blob_size,
             },
         )
         .await
@@ -62,6 +81,60 @@ impl TestServer {
             server,
             client,
         }
+    }
+
+    /// The blob directory that belongs to the served knowledge base.
+    fn blob_directory(&self) -> PathBuf {
+        let mut path = self.path.clone().into_os_string();
+        path.push(".blobs");
+
+        PathBuf::from(path)
+    }
+
+    async fn upload(&self, bytes: &[u8]) -> Response {
+        self.client
+            .post(self.url("/api/v1/blobs"))
+            .body(bytes.to_vec())
+            .send()
+            .await
+            .expect("the request succeeds")
+    }
+
+    /// Uploads `bytes` and returns the id that the server computed.
+    async fn upload_id(&self, bytes: &[u8]) -> String {
+        let response = self.upload(bytes).await;
+
+        assert_eq!(response.status(), StatusCode::CREATED);
+
+        let json = response
+            .json::<Value>()
+            .await
+            .expect("the upload response is JSON");
+
+        json["id"]
+            .as_str()
+            .expect("the upload response carries a string id")
+            .to_owned()
+    }
+
+    async fn blob_ids(&self) -> Vec<String> {
+        let response = self.get("/api/v1/blobs").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+
+        response
+            .json::<Vec<String>>()
+            .await
+            .expect("the blob list is a JSON array of strings")
+    }
+
+    async fn get_range(&self, id: &str, range: &str) -> Response {
+        self.client
+            .get(self.url(&format!("/api/v1/blobs/{id}")))
+            .header("range", range)
+            .send()
+            .await
+            .expect("the request succeeds")
     }
 
     fn url(&self, path: &str) -> String {
@@ -674,6 +747,229 @@ async fn adds_base_knowledge_with_names_to_a_non_empty_knowledge() {
         .await
         .expect("the response is JSON");
     assert_eq!(extra_values, json!([atom_object(Atom(2))]));
+
+    server.shutdown().await;
+}
+
+fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_else(|| panic!("missing header {name}"))
+}
+
+fn assert_cache_headers(headers: &HeaderMap, id: &str) {
+    assert_eq!(header_str(headers, ETAG.as_str()), format!("\"{id}\""));
+    assert_eq!(header_str(headers, CACHE_CONTROL.as_str()), "immutable");
+    assert_eq!(header_str(headers, ACCEPT_RANGES.as_str()), "bytes");
+    assert_eq!(
+        header_str(headers, CONTENT_TYPE.as_str()),
+        "application/octet-stream"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn uploads_and_serves_blobs_with_the_hash_as_id() {
+    let server = TestServer::start().await;
+    let content = b"hello blob";
+
+    let id = server.upload_id(content).await;
+    assert_eq!(id, blake3::hash(content).to_hex().to_string());
+
+    let response = server.get(&format!("/api/v1/blobs/{id}")).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_cache_headers(response.headers(), &id);
+    assert_eq!(
+        header_str(response.headers(), CONTENT_LENGTH.as_str()),
+        "10"
+    );
+
+    let bytes = response.bytes().await.expect("the body is readable");
+    assert_eq!(bytes.as_ref(), content);
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn head_reports_the_size_without_a_body() {
+    let server = TestServer::start().await;
+    let content = b"hello blob";
+    let id = server.upload_id(content).await;
+
+    let response = server
+        .client
+        .head(server.url(&format!("/api/v1/blobs/{id}")))
+        .send()
+        .await
+        .expect("the request succeeds");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_cache_headers(response.headers(), &id);
+    assert_eq!(
+        header_str(response.headers(), CONTENT_LENGTH.as_str()),
+        content.len().to_string()
+    );
+    assert!(
+        response
+            .bytes()
+            .await
+            .expect("the body is readable")
+            .is_empty()
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn serves_single_byte_ranges() {
+    let server = TestServer::start().await;
+    let content = b"hello blob";
+    let id = server.upload_id(content).await;
+    let path = format!("/api/v1/blobs/{id}");
+
+    let response = server.get_range(&id, "bytes=0-2").await;
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+    assert_cache_headers(response.headers(), &id);
+    assert_eq!(
+        header_str(response.headers(), CONTENT_RANGE.as_str()),
+        "bytes 0-2/10"
+    );
+    assert_eq!(header_str(response.headers(), CONTENT_LENGTH.as_str()), "3");
+    assert_eq!(
+        response
+            .bytes()
+            .await
+            .expect("the body is readable")
+            .as_ref(),
+        b"hel"
+    );
+
+    let response = server.get_range(&id, "bytes=2-").await;
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        header_str(response.headers(), CONTENT_RANGE.as_str()),
+        "bytes 2-9/10"
+    );
+    assert_eq!(
+        response
+            .bytes()
+            .await
+            .expect("the body is readable")
+            .as_ref(),
+        b"llo blob"
+    );
+
+    let response = server.get_range(&id, "bytes=-3").await;
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        header_str(response.headers(), CONTENT_RANGE.as_str()),
+        "bytes 7-9/10"
+    );
+    assert_eq!(
+        response
+            .bytes()
+            .await
+            .expect("the body is readable")
+            .as_ref(),
+        b"lob"
+    );
+
+    let response = server.get_range(&id, "bytes=100-").await;
+    assert_eq!(response.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+    assert_eq!(
+        header_str(response.headers(), CONTENT_RANGE.as_str()),
+        "bytes */10"
+    );
+
+    // An ignored (malformed) range still serves the whole blob.
+    let response = server.get_range(&id, "bytes=0-1,3-4").await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // A plain GET is unaffected.
+    let response = server.get(&path).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response
+            .bytes()
+            .await
+            .expect("the body is readable")
+            .as_ref(),
+        content
+    );
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn lists_uploaded_blobs_and_ignores_temporary_files() {
+    let server = TestServer::start().await;
+
+    let first = server.upload_id(b"first").await;
+    let second = server.upload_id(b"second").await;
+
+    let mut expected = vec![first, second];
+    expected.sort();
+    assert_eq!(server.blob_ids().await, expected);
+
+    let temporary = server.blob_directory().join(".tmp");
+    std::fs::create_dir_all(&temporary).expect("the temporary directory is created");
+    std::fs::write(temporary.join("incomplete"), b"not a blob")
+        .expect("the temporary file is written");
+
+    // The garbage file is not a blob, and the store still lists both blobs.
+    assert_eq!(server.blob_ids().await, expected);
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn deduplicates_identical_uploads() {
+    let server = TestServer::start().await;
+    let content = b"the same bytes";
+
+    let first = server.upload_id(content).await;
+    let second = server.upload_id(content).await;
+
+    assert_eq!(first, second);
+    assert_eq!(server.blob_ids().await, vec![first]);
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn rejects_oversized_uploads_without_storing_them() {
+    let server = TestServer::start_with_max_blob_size(4).await;
+
+    let response = server.upload(b"too large").await;
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+    assert!(server.blob_ids().await.is_empty());
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn rejects_malformed_ids_and_reports_absent_ones() {
+    let server = TestServer::start().await;
+
+    let response = server.get("/api/v1/blobs/not-a-blob").await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let uppercase = "A".repeat(64);
+    let response = server.get(&format!("/api/v1/blobs/{uppercase}")).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let absent = "0".repeat(64);
+    let response = server.get(&format!("/api/v1/blobs/{absent}")).await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    let response = server
+        .client
+        .head(server.url(&format!("/api/v1/blobs/{absent}")))
+        .send()
+        .await
+        .expect("the request succeeds");
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
     server.shutdown().await;
 }

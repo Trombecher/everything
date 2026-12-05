@@ -8,6 +8,7 @@ name = "everything_wire"
 
 [dependencies]
 everything = { path = "../everything" }
+everything_blobs = { path = "../everything_blobs" }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

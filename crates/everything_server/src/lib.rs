@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod base_knowledge;
+mod blobs;
 mod evaluate;
 mod iterators;
 mod routes_v1;
@@ -14,7 +15,7 @@ pub use wire::{DslEvaluateResponse, DslIteratorPage, DslValues, JsonObject};
 use std::{
     collections::{BTreeMap, BTreeSet},
     net::SocketAddr,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -27,6 +28,7 @@ use everything::{
     knowledge::{Knowledge, Properties, Statement},
     model::{Atom, Object},
 };
+use everything_blobs::BlobStore;
 use everything_db::{PersistentKnowledge, StatementChange};
 use everything_dsl::{Aliases, KnowledgeDocument};
 use iterators::{LazyIteratorPage, LazyIterators};
@@ -35,6 +37,10 @@ use tokio::{
     task::JoinHandle,
 };
 use tower_http::cors::CorsLayer;
+
+/// The maximum size of a blob that the server accepts when no other limit is
+/// configured: 256 MiB.
+pub const DEFAULT_MAX_BLOB_SIZE: u64 = 256 * 1024 * 1024;
 
 /// Options for starting the knowledge server.
 pub struct ServerOptions {
@@ -46,20 +52,39 @@ pub struct ServerOptions {
     /// [`CorsLayer::new`] when no browser client is involved, or a permissive
     /// layer for an unauthenticated, localhost-bound development server.
     pub cors: CorsLayer,
+    /// The maximum size of a blob in bytes. A larger upload is rejected with
+    /// `413 Payload Too Large` and stores nothing.
+    pub max_blob_size: u64,
 }
 
 pub(crate) struct WebServerState {
     pub persistant_knowledge: Mutex<PersistentKnowledge>,
     lazy_iterators: Mutex<LazyIterators>,
+    blobs: Mutex<BlobStore>,
+    max_blob_size: u64,
 }
 
 impl WebServerState {
-    pub fn new(knowledge: PersistentKnowledge) -> Self {
+    pub fn new(knowledge: PersistentKnowledge, max_blob_size: u64) -> Self {
         Self {
+            blobs: Mutex::new(BlobStore::new(blob_store_path(knowledge.path()))),
             persistant_knowledge: Mutex::new(knowledge),
             lazy_iterators: Mutex::new(LazyIterators::default()),
+            max_blob_size,
         }
     }
+}
+
+/// Returns the blob directory that belongs to a knowledge base file.
+///
+/// The suffix is appended to the full file name, so
+/// `knowledge.everything` is served from `knowledge.everything.blobs`, like the
+/// existing `.compacting` file.
+fn blob_store_path(knowledge_path: &Path) -> PathBuf {
+    let mut path = knowledge_path.as_os_str().to_owned();
+    path.push(".blobs");
+
+    PathBuf::from(path)
 }
 
 impl WebServerState {
@@ -95,7 +120,24 @@ impl WebServerState {
         self.persistant_knowledge.lock().await.path().to_path_buf()
     }
 
+    /// Returns a cloned handle to the store of the served knowledge base.
+    ///
+    /// The clone is independent of the state lock, so the caller may hold it
+    /// across I/O awaits. Handlers use it together with [`Self::max_blob_size`].
+    pub async fn blobs(&self) -> BlobStore {
+        self.blobs.lock().await.clone()
+    }
+
+    /// The maximum size of a blob that this server accepts.
+    pub fn max_blob_size(&self) -> u64 {
+        self.max_blob_size
+    }
+
+    /// Replaces the served knowledge base and the blob store that belongs to it.
     pub async fn set_knowledge(&self, knowledge: PersistentKnowledge) {
+        let blobs = BlobStore::new(blob_store_path(knowledge.path()));
+
+        *self.blobs.lock().await = blobs;
         *self.persistant_knowledge.lock().await = knowledge;
     }
 
@@ -301,9 +343,17 @@ impl KnowledgeServer {
         knowledge: PersistentKnowledge,
         options: ServerOptions,
     ) -> std::io::Result<Self> {
-        let state = Arc::new(WebServerState::new(knowledge));
+        let state = Arc::new(WebServerState::new(knowledge, options.max_blob_size));
 
         let app = Router::new()
+            .route(
+                "/api/v1/blobs",
+                get(blobs::list_blobs).post(blobs::upload_blob),
+            )
+            .route(
+                "/api/v1/blobs/{id}",
+                get(blobs::get_blob).head(blobs::head_blob),
+            )
             .route(
                 "/api/v1/servingPath",
                 get(routes_v1::serving_knowledge_base_path),
