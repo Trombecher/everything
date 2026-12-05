@@ -475,6 +475,9 @@ add david is age ·· 43
   **separate** from `changeStatements`; the JSON representation is unchanged.
 - `POST /api/v1/compact` rewrites the knowledge base file.
 - `POST /api/v1/clear` removes every statement.
+- `POST /api/v1/addBaseKnowledgeWithNames` adds the optional named base
+  knowledge described above to the served knowledge base, also when it is not
+  empty. Existing statements are kept and applying it again is a no-op.
 
 ## See also
 

@@ -607,6 +607,77 @@ fn seeding_the_base_knowledge_is_idempotent() {
     assert_eq!(statement_count(&knowledge), statements_after_first);
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn adds_base_knowledge_with_names_to_a_non_empty_knowledge() {
+    let server = TestServer::start_with(|knowledge| {
+        seed_base_knowledge(knowledge, BaseKnowledge::Base).expect("the base knowledge is seeded");
+
+        let extra = Statement {
+            atom: Atom(1),
+            object: Object::Atom(Atom(2)),
+        };
+        knowledge
+            .store(std::iter::once(StatementChange::Add(&extra)))
+            .expect("the extra statement is stored");
+    })
+    .await;
+
+    let expected_name_values = usize::try_from(
+        BaseKnowledge::WithNames
+            .knowledge()
+            .properties_of_atom(&Atom::NAME)
+            .size(),
+    )
+    .expect("the property count fits into usize");
+
+    let response = server
+        .client
+        .post(server.url("/api/v1/addBaseKnowledgeWithNames"))
+        .send()
+        .await
+        .expect("the request succeeds");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let names = server
+        .post("/api/v1/valuesOf", &atom_object(Atom::NAME))
+        .await
+        .json::<Value>()
+        .await
+        .expect("the response is JSON");
+    assert_eq!(
+        names.as_array().expect("the values are an array").len(),
+        expected_name_values
+    );
+
+    // Applying the base again must not duplicate its statements.
+    let response = server
+        .client
+        .post(server.url("/api/v1/addBaseKnowledgeWithNames"))
+        .send()
+        .await
+        .expect("the request succeeds");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let names_again = server
+        .post("/api/v1/valuesOf", &atom_object(Atom::NAME))
+        .await
+        .json::<Value>()
+        .await
+        .expect("the response is JSON");
+    assert_eq!(names_again, names);
+
+    // The endpoint must keep existing statements.
+    let extra_values = server
+        .post("/api/v1/valuesOf", &atom_object(Atom(1)))
+        .await
+        .json::<Value>()
+        .await
+        .expect("the response is JSON");
+    assert_eq!(extra_values, json!([atom_object(Atom(2))]));
+
+    server.shutdown().await;
+}
+
 fn statement_count(knowledge: &PersistentKnowledge) -> u64 {
     let knowledge = knowledge.knowledge();
 

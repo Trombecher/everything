@@ -28,7 +28,7 @@ use everything::{
     model::{Atom, Object},
 };
 use everything_db::{PersistentKnowledge, StatementChange};
-use everything_dsl::Aliases;
+use everything_dsl::{Aliases, KnowledgeDocument};
 use iterators::{LazyIteratorPage, LazyIterators};
 use tokio::{
     sync::{Mutex, oneshot},
@@ -128,6 +128,23 @@ impl WebServerState {
         }
 
         persistant_knowledge.store(changes.into_iter())
+    }
+
+    /// Adds every statement of the given base knowledge to the knowledge base.
+    ///
+    /// Unlike [`seed_base_knowledge`], this does not require an empty knowledge
+    /// base. Statements that are already present are not stored again, so
+    /// adding a base knowledge multiple times is a no-op.
+    pub async fn add_base_knowledge(
+        &self,
+        base: BaseKnowledge,
+    ) -> Result<(), everything_db::Error> {
+        let document = KnowledgeDocument {
+            additions: statements_of(base.knowledge()),
+            ..KnowledgeDocument::default()
+        };
+
+        self.apply_knowledge_document(&document).await
     }
 
     /// Applies a compiled knowledge document in one batch.
@@ -240,6 +257,20 @@ fn pending_statement_changes(
     (adds, removes)
 }
 
+/// Returns every statement of the given knowledge.
+fn statements_of(knowledge: &Knowledge) -> Vec<Statement> {
+    knowledge
+        .clone()
+        .known_atoms()
+        .flat_map(|atom| {
+            knowledge
+                .properties_of_atom(&atom)
+                .into_iter()
+                .map(move |object| Statement { atom, object })
+        })
+        .collect()
+}
+
 /// Writes the given base knowledge into an empty persistent knowledge base.
 ///
 /// Does nothing if the knowledge base is not empty.
@@ -252,17 +283,7 @@ pub fn seed_base_knowledge(
     }
 
     // Collect before borrowing `knowledge` mutably for `store`.
-    let statements = base
-        .knowledge()
-        .clone()
-        .known_atoms()
-        .flat_map(|atom| {
-            base.knowledge()
-                .properties_of_atom(&atom)
-                .into_iter()
-                .map(move |object| Statement { atom, object })
-        })
-        .collect::<Vec<_>>();
+    let statements = statements_of(base.knowledge());
 
     knowledge.store(statements.iter().map(StatementChange::Add))
 }
@@ -299,6 +320,10 @@ impl KnowledgeServer {
             .route(
                 "/api/v1/changeStatements",
                 post(routes_v1::change_statements),
+            )
+            .route(
+                "/api/v1/addBaseKnowledgeWithNames",
+                post(routes_v1::add_base_knowledge_with_names),
             )
             .route("/api/v1/validate", post(routes_v1::validate_knowledge))
             .route("/api/v1/compact", post(routes_v1::compact))

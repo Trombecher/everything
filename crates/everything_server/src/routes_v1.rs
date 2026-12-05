@@ -22,7 +22,7 @@ use tokio_stream::{StreamExt, wrappers::UnboundedReceiverStream};
 use ulid::Ulid;
 
 use crate::{
-    WebServerState,
+    BaseKnowledge, WebServerState,
     evaluate::Evaluation,
     wire::{
         DslEvaluateResponse, DslIteratorPage, DslValues, JsonChangeStatementsRequest,
@@ -268,6 +268,22 @@ pub async fn change_statements(
                 .map_err(internal_error)?;
         }
     }
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Adds the base knowledge with names to the served knowledge base.
+///
+/// Existing statements are kept, so this works on a non-empty knowledge base.
+/// Statements that are already present are not added again, so applying the
+/// base multiple times is a no-op.
+pub async fn add_base_knowledge_with_names(
+    State(state): State<Arc<WebServerState>>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    state
+        .add_base_knowledge(BaseKnowledge::WithNames)
+        .await
+        .map_err(internal_error)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
