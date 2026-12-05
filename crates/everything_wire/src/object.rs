@@ -1,5 +1,6 @@
 use everything::model::{
-    Atom, ByteComposite, CharacterComposite, Composite, Construction, Object, TextComposite,
+    Atom, ByteComposite, BytesComposite, CharacterComposite, Composite, Construction, Object,
+    TextComposite,
 };
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +26,10 @@ pub enum JsonObject {
     },
     Byte {
         value: u8,
+    },
+    /// A non-empty list of bytes.
+    Bytes {
+        bytes: Vec<u8>,
     },
     Text {
         text: String,
@@ -62,6 +67,9 @@ impl From<JsonObject> for Object {
                 value: representing,
             } => Self::Composite(Composite::Character(CharacterComposite { representing })),
             JsonObject::Byte { value } => Self::Composite(Composite::Byte(ByteComposite(value))),
+            JsonObject::Bytes { bytes } => Self::Composite(
+                BytesComposite::new(bytes).map_or_else(Composite::empty, Composite::Bytes),
+            ),
             JsonObject::Text { text } => Self::Composite(
                 TextComposite::new(text.into()).map_or_else(Composite::empty, Composite::Text),
             ),
@@ -107,6 +115,9 @@ impl From<Composite> for JsonObject {
                 value: character.representing,
             },
             Composite::Byte(byte) => Self::Byte { value: byte.0 },
+            Composite::Bytes(bytes) => Self::Bytes {
+                bytes: bytes.as_slice().to_vec(),
+            },
             Composite::Text(text) => Self::Text {
                 text: text.as_str().to_owned(),
             },

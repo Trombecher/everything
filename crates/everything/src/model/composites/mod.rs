@@ -1,5 +1,6 @@
 mod any_composite;
 mod byte;
+mod bytes;
 mod character;
 mod integer;
 mod one_construction;
@@ -11,6 +12,7 @@ mod text;
 
 pub use any_composite::*;
 pub use byte::*;
+pub use bytes::*;
 pub use character::*;
 pub use integer::*;
 pub use one_construction::*;
@@ -67,6 +69,7 @@ pub enum Composite {
     Integer(IntegerComposite),
     Character(CharacterComposite),
     Byte(ByteComposite),
+    Bytes(BytesComposite),
     OneConstruction(OneConstructionComposite),
     Text(TextComposite),
     Set(SetComposite),
@@ -79,6 +82,7 @@ impl CompositeApi for Composite {
             Self::Integer(x) => x.size(),
             Self::Character(x) => x.size(),
             Self::Byte(x) => x.size(),
+            Self::Bytes(x) => x.size(),
             Self::OneConstruction(x) => x.size(),
             Self::Any(x) => x.size(),
             Self::Text(x) => x.size(),
@@ -91,6 +95,7 @@ impl CompositeApi for Composite {
             Self::Integer(x) => x.has(object),
             Self::Character(x) => x.has(object),
             Self::Byte(x) => x.has(object),
+            Self::Bytes(x) => x.has(object),
             Self::OneConstruction(x) => x.has(object),
             Self::Any(x) => x.has(object),
             Self::Text(x) => x.has(object),
@@ -103,6 +108,7 @@ impl CompositeApi for Composite {
             Self::Integer(x) => x.has_item(item),
             Self::Character(x) => x.has_item(item),
             Self::Byte(x) => x.has_item(item),
+            Self::Bytes(x) => x.has_item(item),
             Self::OneConstruction(x) => x.has_item(item),
             Self::Any(x) => x.has_item(item),
             Self::Text(x) => x.has_item(item),
@@ -115,6 +121,7 @@ impl CompositeApi for Composite {
             Self::Integer(x) => x.item_count(),
             Self::Character(x) => x.item_count(),
             Self::Byte(x) => x.item_count(),
+            Self::Bytes(x) => x.item_count(),
             Self::OneConstruction(x) => x.item_count(),
             Self::Any(x) => x.item_count(),
             Self::Text(x) => x.item_count(),
@@ -217,6 +224,10 @@ impl Composite {
             return Self::Text(composite);
         }
 
+        if let Some(composite) = BytesComposite::specialize_from(objects) {
+            return Self::Bytes(composite);
+        }
+
         if let Some(composite) = OneConstructionComposite::specialize_from_moving(objects) {
             return Self::OneConstruction(composite);
         }
@@ -275,6 +286,16 @@ impl From<&str> for Composite {
     }
 }
 
+impl From<&[u8]> for Composite {
+    /// Creates the bytes composite for `bytes`.
+    ///
+    /// An empty byte string is the empty composite, because empty bytes are the
+    /// empty list.
+    fn from(bytes: &[u8]) -> Self {
+        BytesComposite::new(bytes).map_or_else(Self::empty, Self::Bytes)
+    }
+}
+
 impl<'a> From<&'a mut [Object]> for Composite {
     fn from(objects: &'a mut [Object]) -> Self {
         objects.sort_unstable();
@@ -292,6 +313,7 @@ impl Debug for Composite {
             Self::Any(x) => Debug::fmt(x, f),
             Self::Character(x) => Debug::fmt(x, f),
             Self::Byte(x) => Debug::fmt(x, f),
+            Self::Bytes(x) => Debug::fmt(x, f),
             Self::OneConstruction(x) => Debug::fmt(x, f),
             Self::Text(x) => Debug::fmt(x, f),
             Self::Set(x) => Debug::fmt(x, f),
@@ -377,6 +399,7 @@ impl IntoIterator for Composite {
             Self::Any(x) => CompositeProperties::Any(x.into_iter()),
             Self::Character(x) => CompositeProperties::Character(x.into_iter()),
             Self::Byte(x) => CompositeProperties::Byte(x.into_iter()),
+            Self::Bytes(x) => CompositeProperties::Bytes(x.into_iter()),
             Self::OneConstruction(x) => CompositeProperties::OneConstruction(x.into_iter()),
             Self::Text(x) => CompositeProperties::Text(x.into_iter()),
             Self::Set(x) => CompositeProperties::Set(x.into_iter()),
@@ -390,6 +413,7 @@ pub enum CompositeProperties {
     Integer(IntegerCompositeProperties),
     Character(CharacterCompositeProperties),
     Byte(ByteCompositeProperties),
+    Bytes(BytesCompositeProperties),
     OneConstruction(OneConstructionCompositeProperties),
     Any(AnyCompositeProperties),
     Text(TextCompositeProperties),
@@ -405,6 +429,7 @@ impl Iterator for CompositeProperties {
             Self::Integer(x) => x.next(),
             Self::Any(x) => x.next(),
             Self::Byte(x) => x.next(),
+            Self::Bytes(x) => x.next(),
             Self::OneConstruction(x) => x.next(),
             Self::Text(x) => x.next(),
             Self::Set(x) => x.next(),

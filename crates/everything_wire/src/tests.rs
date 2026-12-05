@@ -3,8 +3,8 @@ use std::str::FromStr;
 use everything::{
     knowledge::{InvalidKnowledgeError, InvalidObjectError, InvalidPropertyError},
     model::{
-        Atom, AtomOrComposite, ByteComposite, CharacterComposite, Composite, Construction, Object,
-        TextComposite,
+        Atom, AtomOrComposite, ByteComposite, BytesComposite, CharacterComposite, Composite,
+        Construction, Object, TextComposite,
     },
     num_bigint::BigInt,
 };
@@ -150,6 +150,26 @@ fn byte_composites_round_trip() {
         0b1010_1010,
     ))));
     assert_round_trips(Object::Composite(Composite::Byte(ByteComposite(u8::MAX))));
+}
+
+#[test]
+fn bytes_composites_round_trip_without_expanding_the_list_structure() {
+    for bytes in [vec![0x00], vec![0xA5, 0x00, 0xFF], (0..=u8::MAX).collect()] {
+        let composite = BytesComposite::new(bytes.clone()).expect("the bytes are not empty");
+
+        let json = JsonObject::from(Object::Composite(Composite::Bytes(composite.clone())));
+
+        assert_eq!(json, JsonObject::Bytes { bytes });
+        assert_round_trips(Object::Composite(Composite::Bytes(composite)));
+    }
+}
+
+#[test]
+fn empty_bytes_are_the_empty_composite() {
+    assert_eq!(
+        Object::from(JsonObject::Bytes { bytes: Vec::new() }),
+        Object::Composite(Composite::empty())
+    );
 }
 
 #[test]

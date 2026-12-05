@@ -361,6 +361,7 @@ impl Knowledge {
                     Composite::Integer(_)
                         | Composite::Character(_)
                         | Composite::Byte(_)
+                        | Composite::Bytes(_)
                         | Composite::Text(_)
                 ) {
                     return Ok(());

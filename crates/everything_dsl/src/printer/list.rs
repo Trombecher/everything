@@ -94,7 +94,7 @@ pub(super) fn is_list(members: &[Object]) -> bool {
 fn is_list_tail(object: &Object) -> bool {
     match object {
         Object::Composite(Composite::Any(any)) => is_list(any.as_slice()),
-        Object::Composite(Composite::Text(_)) => true,
+        Object::Composite(Composite::Bytes(_) | Composite::Text(_)) => true,
         Object::Composite(composite) => composite.size() == 0,
         _ => false,
     }

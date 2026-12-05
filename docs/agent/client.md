@@ -453,12 +453,14 @@ the typed representation. In this mode `INPUT` is a JSON body:
 | `change-statements` | `{"atom": "<id>", "remove": […], "add": […]}` |
 
 A `JsonObject` is tagged by `"type"`: `atom`, `integer`, `character`, `byte`,
-`text`, `construction`, `composite`, or `set`. Atom ids and integers travel as
-decimal strings so no precision is lost:
+`bytes`, `text`, `construction`, `composite`, or `set`. Atom ids and integers
+travel as decimal strings so no precision is lost:
 
 ```json
 {"type": "atom", "value": "123"}
 ```
+
+A non-empty list of bytes is `{"type": "bytes", "bytes": [1, 2, 3]}`.
 
 Here is a complete call. `<id>` stands for a decimal atom id, such as one
 printed by `known-atoms`; JSON does not accept a DSL alias in its place:

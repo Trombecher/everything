@@ -45,9 +45,8 @@ impl Printer<'_> {
                     .push_str(&integer.representing.get_as_ref().to_string());
             }
             Composite::Character(character) => self.write_character(character.representing),
-            Composite::Byte(byte) => {
-                let _ = write!(self.out, "0x{:02X}", byte.0);
-            }
+            Composite::Byte(byte) => self.write_byte(byte.0),
+            Composite::Bytes(bytes) => self.write_bytes(bytes.as_slice()),
             Composite::Text(text) => self.write_text(text.as_str()),
             Composite::OneConstruction(one) => {
                 let construction = one.construction();
@@ -129,6 +128,12 @@ impl Printer<'_> {
             Object::Composite(Composite::Any(any)) => {
                 self.write_list_elements(any.as_slice(), false);
             }
+            Object::Composite(Composite::Bytes(bytes)) => {
+                for byte in bytes.as_slice() {
+                    self.out.push_str(", ");
+                    self.write_byte(*byte);
+                }
+            }
             Object::Composite(Composite::Text(text)) => {
                 for character in text.as_str().chars() {
                     self.out.push_str(", ");
@@ -138,6 +143,24 @@ impl Printer<'_> {
             Object::Composite(composite) if composite.size() == 0 => {}
             _ => unreachable!("the list shape was checked"),
         }
+    }
+
+    fn write_bytes(&mut self, bytes: &[u8]) {
+        self.out.push('[');
+
+        for (index, byte) in bytes.iter().enumerate() {
+            if index > 0 {
+                self.out.push_str(", ");
+            }
+
+            self.write_byte(*byte);
+        }
+
+        self.out.push(']');
+    }
+
+    fn write_byte(&mut self, byte: u8) {
+        let _ = write!(self.out, "0x{byte:02X}");
     }
 
     fn write_text(&mut self, text: &str) {

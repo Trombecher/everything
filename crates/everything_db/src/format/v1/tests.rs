@@ -1,7 +1,8 @@
 use everything::{
     knowledge::{Knowledge, Statement},
     model::{
-        Atom, ByteComposite, CharacterComposite, Composite, Construction, Object, TextComposite,
+        Atom, ByteComposite, BytesComposite, CharacterComposite, Composite, Construction, Object,
+        TextComposite,
     },
     num_bigint::BigInt,
 };
@@ -215,6 +216,29 @@ fn round_trips_nested_byte_composites() {
         let parsed = write_and_read(&knowledge);
 
         assert_eq!(parsed.map, knowledge.map, "byte {byte:#04X}");
+    }
+}
+
+#[test]
+fn round_trips_nested_bytes_composites() {
+    for bytes in [
+        vec![0x00],
+        vec![0xA5, 0x00],
+        (0..=u8::MAX).collect(),
+        vec![0x42; 100],
+    ] {
+        let mut knowledge = Knowledge::empty();
+
+        knowledge.add_statement(statement(
+            1,
+            Object::Composite(Composite::Bytes(
+                BytesComposite::new(bytes.clone()).expect("the bytes are not empty"),
+            )),
+        ));
+
+        let parsed = write_and_read(&knowledge);
+
+        assert_eq!(parsed.map, knowledge.map, "bytes {bytes:?}");
     }
 }
 
