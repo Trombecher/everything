@@ -167,6 +167,14 @@ pub enum Command {
         command: BlobCommand,
     },
 
+    /// Collect blobs that no statement refers to.
+    #[command(name = "collect-garbage")]
+    CollectGarbage {
+        /// Delete the collected blobs. Without this flag it is a dry run.
+        #[arg(long)]
+        apply: bool,
+    },
+
     /// Validate the complete knowledge.
     ///
     /// With --raw, prints the final validation response JSON only; the NDJSON
@@ -281,6 +289,9 @@ impl Cli {
                 }
                 BlobCommand::List => commands::blob_list(&client, format, raw).await,
             },
+            Command::CollectGarbage { apply } => {
+                commands::collect_garbage(&client, format, raw, apply).await
+            }
             Command::Validate { progress } => {
                 commands::validate(&client, format, raw, progress).await
             }

@@ -150,6 +150,23 @@ Bytes are stored optimally in memory.
 
 Bytes / binary data can be modelled as a list of bytes. It is stored as actual bytes in memory.
 
+## Blobs
+
+A _blob_ is an opaque sequence of bytes stored beside the knowledge base file,
+not inside it. Its id is the BLAKE3-256 hash of the content, written as exactly
+64 lowercase hexadecimal characters.
+
+A statement refers to a blob with the built-in atom `blob`:
+
+```
+blob ·· "<id>"
+```
+
+The value is the id as text. Blobs are not atoms and do not appear in
+`evaluate` or `valuesOf`; the reference is ordinary knowledge, while the bytes
+live in the sibling blob store. The on-disk layout is specified in
+[Blob Store](../spec/Blob%20Store.md).
+
 ## Rational Numbers
 
 A rational number in math is represented by two integers $a$ and $b$: $a/b$. The goal is to model rational numbers in Everything such that **two objects representing rational numbers are equal (and that means _structurally_) iff the rational numbers the objects represent are equal**.

@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 
 use everything_client::{
     DslEvaluateResponse, DslIteratorPage, DslValues, EverythingClient, JsonAtom, JsonBlobId,
-    JsonChangeStatementsRequest, JsonConstructionValuesRequest, JsonObject, JsonValidationResponse,
+    JsonChangeStatementsRequest, JsonCollectGarbageResponse, JsonConstructionValuesRequest,
+    JsonObject, JsonValidationResponse,
 };
 
 use crate::cli::{Format, InputArgs};
@@ -400,6 +401,24 @@ pub async fn blob_list(client: &EverythingClient, format: Format, raw: bool) -> 
     Ok(())
 }
 
+/// Collects unreferenced blobs, or reports them without deleting.
+pub async fn collect_garbage(
+    client: &EverythingClient,
+    format: Format,
+    raw: bool,
+    apply: bool,
+) -> Result<(), Error> {
+    let response = client.collect_garbage(!apply).await?;
+
+    if raw || format == Format::Json {
+        return print_json(&response);
+    }
+
+    output::line(&format_collect_garbage(&response))?;
+
+    Ok(())
+}
+
 /// Validates the knowledge and prints the verdict.
 pub async fn validate(
     client: &EverythingClient,
@@ -489,6 +508,32 @@ fn format_atom_ids(atoms: &[JsonAtom]) -> String {
         .map(|atom| format!("@{}", atom.0))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// Renders a garbage collection result as a concise summary with ids.
+fn format_collect_garbage(response: &JsonCollectGarbageResponse) -> String {
+    let mut lines = vec![
+        format!("dry run: {}", response.dry_run),
+        format!("candidates: {}", response.candidates.len()),
+        format!("removed: {}", response.removed.len()),
+        format!("bytes freed: {}", response.bytes_freed),
+        format!("skipped recent: {}", response.skipped_recent.len()),
+    ];
+
+    lines.extend(
+        response
+            .candidates
+            .iter()
+            .map(|id| format!("candidate {id}")),
+    );
+    lines.extend(
+        response
+            .skipped_recent
+            .iter()
+            .map(|id| format!("recent {id}")),
+    );
+
+    lines.join("\n")
 }
 
 /// Renders blob ids one per line.

@@ -18,6 +18,41 @@ pub struct JsonBlobUploadResponse {
     pub id: JsonBlobId,
 }
 
+/// The request body of a garbage collection run.
+///
+/// The field defaults to `true`, so an absent field or an empty JSON object
+/// requests a dry run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JsonCollectGarbageRequest {
+    /// Whether to report candidates without deleting them.
+    #[serde(default = "dry_run_by_default")]
+    pub dry_run: bool,
+}
+
+/// The result of a garbage collection run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JsonCollectGarbageResponse {
+    /// Whether this run was a dry run.
+    pub dry_run: bool,
+    /// All unreferenced blobs that were old enough to collect.
+    ///
+    /// This includes the blobs that an applying run removed.
+    pub candidates: Vec<JsonBlobId>,
+    /// The blobs that were actually deleted. Empty in a dry run.
+    pub removed: Vec<JsonBlobId>,
+    /// The total size of the removed blobs in bytes. Zero in a dry run.
+    pub bytes_freed: u64,
+    /// Unreferenced blobs that are younger than the grace period.
+    pub skipped_recent: Vec<JsonBlobId>,
+}
+
+/// The default of [`JsonCollectGarbageRequest::dry_run`].
+fn dry_run_by_default() -> bool {
+    true
+}
+
 impl JsonBlobId {
     /// Returns the blob id that this wire value denotes.
     #[must_use]

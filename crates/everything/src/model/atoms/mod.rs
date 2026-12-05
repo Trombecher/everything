@@ -336,6 +336,14 @@ impl Atom {
         /// Set membership.
         CONTAINS = "contains" = 2170709517673194230291133647353683043;
 
+        /// The property constructor that refers to a blob.
+        ///
+        /// The value is the 64-character lowercase hexadecimal BLAKE3-256 id of
+        /// a blob stored beside the knowledge base file. Blob ids are not atoms
+        /// and never appear in `evaluate` or `valuesOf`; this atom is how a
+        /// statement refers to one.
+        BLOB = "blob" = 2171839762326955086048896291912425936;
+
         /// Numerator in a fraction.
         NUMERATOR = "numerator" = 2170709897728466098635434080350968542;
 

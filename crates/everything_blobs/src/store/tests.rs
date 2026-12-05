@@ -425,6 +425,47 @@ fn size_of_returns_the_content_length() -> io::Result<()> {
 }
 
 #[test]
+fn last_modified_reports_the_file_time() -> io::Result<()> {
+    use std::{
+        fs::FileTimes,
+        time::{Duration, SystemTime},
+    };
+
+    let directory = tempfile::tempdir()?;
+    let store = store(&directory);
+    let id = store.put(&b"timed blob"[..])?;
+
+    let target = SystemTime::now() - Duration::from_hours(2);
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(id.path(&store.root))?;
+    file.set_times(FileTimes::new().set_modified(target))?;
+    drop(file);
+
+    let reported = store.last_modified(id)?;
+    let difference = reported
+        .duration_since(target)
+        .unwrap_or_else(|error| error.duration());
+
+    // Some filesystems store timestamps with a coarse granularity.
+    assert!(
+        difference <= Duration::from_secs(1),
+        "the reported time differs by {difference:?}"
+    );
+
+    let missing = BlobId(*blake3::hash(b"missing").as_bytes());
+    assert_eq!(
+        store
+            .last_modified(missing)
+            .expect_err("the blob does not exist")
+            .kind(),
+        io::ErrorKind::NotFound,
+    );
+
+    Ok(())
+}
+
+#[test]
 fn empty_store_yields_no_ids_and_zero_bytes() -> io::Result<()> {
     let directory = tempfile::tempdir()?;
     let store = store(&directory);

@@ -1,8 +1,9 @@
 mod common;
 
 use std::{
+    fs::FileTimes,
     process::{Output, Stdio},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use common::TestServer;
@@ -623,6 +624,95 @@ async fn blob_put_reads_standard_input() {
         put.stdout.trim(),
         blake3::hash(input.as_bytes()).to_hex().as_str()
     );
+
+    server.shutdown().await;
+}
+
+/// Sets the modification time of a stored blob so that garbage collection may
+/// remove it. The layout is `<knowledge base>.blobs/<hh>/<hh>/<id>`.
+fn backdate_blob(server: &TestServer, id: &str) {
+    let mut root = server.path().into_os_string();
+    root.push(".blobs");
+    let path = std::path::PathBuf::from(root)
+        .join(&id[..2])
+        .join(&id[2..4])
+        .join(id);
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap_or_else(|error| panic!("failed to open {}: {error}", path.display()));
+
+    file.set_times(FileTimes::new().set_modified(SystemTime::now() - Duration::from_hours(2)))
+        .unwrap_or_else(|error| panic!("failed to set the time of {}: {error}", path.display()));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn collect_garbage_dry_run_then_apply() {
+    let server = TestServer::start().await;
+    let content = b"garbage";
+
+    let put = run(&server.url(), &["blob", "put", "-"], Some("garbage")).await;
+    assert!(put.success(), "the stderr is {}", put.stderr);
+    let id = put.stdout.trim().to_owned();
+    assert_eq!(id, blake3::hash(content).to_hex().as_str());
+
+    backdate_blob(&server, &id);
+
+    let dry_run = run(&server.url(), &["collect-garbage"], None).await;
+    assert!(dry_run.success(), "the stderr is {}", dry_run.stderr);
+    for expected in [
+        "dry run: true",
+        "candidates: 1",
+        "removed: 0",
+        "bytes freed: 0",
+        "skipped recent: 0",
+    ] {
+        assert!(
+            dry_run.stdout.contains(expected),
+            "the stdout is {}",
+            dry_run.stdout
+        );
+    }
+    assert!(
+        dry_run.stdout.contains(&format!("candidate {id}")),
+        "the stdout is {}",
+        dry_run.stdout
+    );
+
+    // A dry run does not delete anything.
+    let list = run(&server.url(), &["blob", "list"], None).await;
+    assert!(list.success(), "the stderr is {}", list.stderr);
+    assert_eq!(list.stdout, format!("{id}\n"));
+
+    let json = run(
+        &server.url(),
+        &["--format", "json", "collect-garbage"],
+        None,
+    )
+    .await;
+    assert!(json.success(), "the stderr is {}", json.stderr);
+    let json: serde_json::Value = serde_json::from_str(&json.stdout).expect("the stdout is JSON");
+    assert_eq!(json["dryRun"], true);
+    assert_eq!(json["candidates"], serde_json::json!([id.clone()]));
+
+    let apply = run(&server.url(), &["collect-garbage", "--apply"], None).await;
+    assert!(apply.success(), "the stderr is {}", apply.stderr);
+    for expected in [
+        "dry run: false",
+        "candidates: 1",
+        "removed: 1",
+        "bytes freed: 7",
+    ] {
+        assert!(
+            apply.stdout.contains(expected),
+            "the stdout is {}",
+            apply.stdout
+        );
+    }
+
+    let list = run(&server.url(), &["blob", "list"], None).await;
+    assert!(list.success(), "the stderr is {}", list.stderr);
+    assert_eq!(list.stdout, "");
 
     server.shutdown().await;
 }

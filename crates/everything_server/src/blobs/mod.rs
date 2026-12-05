@@ -28,8 +28,12 @@ use tokio_util::io::ReaderStream;
 
 use crate::WebServerState;
 
+mod gc;
 #[cfg(test)]
 mod tests;
+
+pub use gc::BLOB_GARBAGE_GRACE_PERIOD;
+pub(crate) use gc::collect_garbage;
 
 /// The number of body chunks that may wait between the HTTP stream and the
 /// blocking writer.

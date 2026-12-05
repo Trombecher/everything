@@ -466,6 +466,55 @@ fn blob_upload_responses_round_trip() {
 }
 
 #[test]
+fn collect_garbage_requests_default_to_a_dry_run() {
+    let empty: JsonCollectGarbageRequest =
+        serde_json::from_str("{}").expect("an empty request deserializes");
+
+    assert!(empty.dry_run);
+
+    let absent: JsonCollectGarbageRequest =
+        serde_json::from_str("{}").expect("a request without dryRun deserializes");
+
+    assert!(absent.dry_run);
+
+    let applying: JsonCollectGarbageRequest =
+        serde_json::from_str(r#"{"dryRun": false}"#).expect("an applying request deserializes");
+
+    assert!(!applying.dry_run);
+}
+
+#[test]
+fn collect_garbage_responses_round_trip_with_camel_case_fields() {
+    let id = "0123456789abcdef".repeat(4);
+    let id = JsonBlobId::from_str(&id).expect("the blob id is valid");
+    let response = JsonCollectGarbageResponse {
+        dry_run: false,
+        candidates: vec![id],
+        removed: vec![id],
+        bytes_freed: 42,
+        skipped_recent: vec![id],
+    };
+
+    let encoded = serde_json::to_value(&response).expect("the response serializes");
+
+    assert_eq!(
+        encoded,
+        serde_json::json!({
+            "dryRun": false,
+            "candidates": [id.to_string()],
+            "removed": [id.to_string()],
+            "bytesFreed": 42,
+            "skippedRecent": [id.to_string()],
+        })
+    );
+
+    let decoded: JsonCollectGarbageResponse =
+        serde_json::from_value(encoded).expect("the response deserializes");
+
+    assert_eq!(decoded, response);
+}
+
+#[test]
 fn blob_id_deserialization_is_strict() {
     let valid = "a".repeat(64);
     let uppercase = "A".repeat(64);

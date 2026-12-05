@@ -5,6 +5,7 @@ use std::{
     io::{self, Read, Write},
     path::{self, Path, PathBuf},
     str::FromStr,
+    time::SystemTime,
 };
 
 use fallible_iterator::{FallibleIterator, IteratorExt};
@@ -422,6 +423,19 @@ impl BlobStore {
     /// exist.
     pub fn size_of(&self, id: BlobId) -> Result<u64, io::Error> {
         Ok(fs::metadata(id.path(&self.root))?.len())
+    }
+
+    /// Returns the last modification time of a stored blob.
+    ///
+    /// Garbage collection uses this to protect freshly uploaded blobs that are
+    /// not referenced yet.
+    ///
+    /// # Errors
+    ///
+    /// On IO, for example [`io::ErrorKind::NotFound`] when the blob does not
+    /// exist.
+    pub fn last_modified(&self, id: BlobId) -> Result<SystemTime, io::Error> {
+        fs::metadata(id.path(&self.root))?.modified()
     }
 
     /// Checks whether this store contains a blob (id).

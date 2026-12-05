@@ -16,7 +16,9 @@ mod validation;
 #[cfg(test)]
 mod tests;
 
-pub use blob::{JsonBlobId, JsonBlobUploadResponse};
+pub use blob::{
+    JsonBlobId, JsonBlobUploadResponse, JsonCollectGarbageRequest, JsonCollectGarbageResponse,
+};
 pub use change::JsonChangeStatementsRequest;
 pub use iterator::{
     DslEvaluateResponse, DslIteratorPage, DslValues, JsonEvaluateResponse, JsonIteratorPage,

@@ -43,11 +43,34 @@ means scanning every statement on each removal. It would also race with a client
 that has uploaded a blob but not yet stored its reference. Unreferenced blobs
 are therefore kept.
 
+## Garbage Collection
+
+Garbage collection runs only on an explicit `POST /api/v1/collectGarbage`; the
+server never removes blobs by itself. An empty body or `{}` is a dry run that
+reports candidates without deleting them. `{"dryRun": false}` applies the
+collection.
+
+The server marks every blob id reachable from a statement. A reference is a
+construction `blob ·· "<id>"` anywhere inside an object, including inside other
+constructions and composites. The text is parsed strictly; malformed text is
+ignored. The sweep then considers every stored id that is not marked.
+
+Fresh uploads are protected by a **one-hour grace period**
+(`BLOB_GARBAGE_GRACE_PERIOD`). Uploading a blob and storing the statement that
+refers to it are separate requests, so a blob that is younger than the grace
+period is reported as recently skipped and kept, even when it is unreferenced.
+
+Removal through this endpoint is permanent. The Explorer, not the server, owns
+trashing if it wants reversible removal: it can move a blob's path to the
+desktop trash itself. The server does not call `BlobStore::cleanup` during
+garbage collection, because that could delete a concurrent upload's temporary
+file.
+
 ## Resolved Decisions
 
 - **How a statement refers to a blob.** References use the built-in atom
-  `blob ·· "<id>"`. The atom is added in the garbage-collection phase, because
-  storage does not need it.
+  `blob ·· "<id>"`, where the value is the 64-character lowercase hexadecimal
+  BLAKE3-256 id of the blob. The atom and its base constraint are implemented.
 - **Where trashing lives.** In the Explorer, which can move a blob's path to the
   desktop trash itself. The storage crate has no trash dependency and works on a
   headless server.

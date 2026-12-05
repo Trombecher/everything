@@ -85,6 +85,7 @@ itself.
 | `GET blobs` | — | JSON array of blob ids |
 | `GET blobs/{id}` | — | the blob bytes |
 | `HEAD blobs/{id}` | — | size headers, no body |
+| `POST collectGarbage` | JSON `{dryRun?}` | collection report |
 
 Administrative endpoints (`GET servingPath`, `POST validate`, `POST compact`,
 `POST clear`) are described at the end.
@@ -301,6 +302,42 @@ the form `bytes */<length>`. The server may answer an upload larger than its
 configured limit with `413`; the default limit is 256 MiB.
 
 The on-disk layout is specified in [Blob Store](../spec/Blob%20Store.md).
+
+### Garbage collection
+
+`POST /api/v1/collectGarbage` removes blobs that no statement refers to. It is
+never automatic. The request body is JSON and `dryRun` defaults to `true`, so an
+empty body or `{}` only reports what would be removed. Send
+`{"dryRun": false}` to delete.
+
+```http
+POST /api/v1/collectGarbage
+Content-Type: application/json
+
+{"dryRun": false}
+```
+
+```json
+{
+  "dryRun": false,
+  "candidates": ["<id>"],
+  "removed": ["<id>"],
+  "bytesFreed": 1234,
+  "skippedRecent": []
+}
+```
+
+`candidates` are all unreferenced blobs that are old enough to collect, in a dry
+run and in an applying run. `removed` lists the blobs that were actually
+deleted, and `bytesFreed` is their total size; both are empty and zero in a dry
+run. `skippedRecent` lists unreferenced blobs younger than the one-hour grace
+period, which protects an upload before the statement that refers to it is
+stored.
+
+A reference is the built-in construction `blob ·· "<id>"`, anywhere inside a
+statement's object. Ids are parsed strictly; malformed text does not keep a blob
+alive. Deletion is permanent; a client that wants reversible removal must move
+the blob itself before collecting. Invalid JSON is `400`.
 
 ## Aliases
 

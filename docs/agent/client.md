@@ -164,18 +164,20 @@ The other endpoint commands have fixed request shapes:
 | `blob put` | raw bytes (`POST`) | None; binary. |
 | `blob get` | none (`GET`) | None; binary. |
 | `blob list` | none (`GET`) | Renders the bare JSON array as id lines or JSON. |
+| `collect-garbage` | JSON `{dryRun}` | Renders a summary or JSON. |
 | `validate` | none (`POST`) | Renders the final NDJSON response as a verdict or JSON. |
 
-None of these sends Agent Text. `known-atoms`, `blob list`, and `validate` are
-fixed JSON or NDJSON on the wire, and the CLI only renders them.
+None of these sends Agent Text. `known-atoms`, `blob list`, `collect-garbage`,
+and `validate` are fixed JSON or NDJSON on the wire, and the CLI only renders
+them.
 
 `--raw` changes DSL output only: instead of the rendered result, it prints the
 underlying JSON response. That applies to `evaluate`, `values-of`,
 `construction-values`, and `iterator-values` (one pretty-printed response per
 page), to the bare array of `known-atoms` (ignoring its limits) and of
-`blob list`, and to the final validation response of `validate` (the NDJSON
-progress stream is not printed). It has no effect in JSON mode and no effect on
-commands that print no DSL rendering.
+`blob list`, to `collect-garbage`, and to the final validation response of
+`validate` (the NDJSON progress stream is not printed). It has no effect in JSON
+mode and no effect on commands that print no DSL rendering.
 
 ## Commands
 
@@ -193,6 +195,7 @@ commands that print no DSL rendering.
 | `blob put FILE` | file, or `-` for standard input | the blob id | Uploads raw bytes; prints one 64-character lowercase hex id. |
 | `blob get ID` | id, `-o/--output PATH` | the raw bytes | Writes stdout without a newline; ignores `--format`. |
 | `blob list` | none | one id per line | `--format json` or `--raw` prints the JSON array. |
+| `collect-garbage` | `--apply` | summary | A dry run unless `--apply` is given; `--format json` or `--raw` prints the response JSON. |
 | `validate` | `--progress` | `valid: N statements` or `invalid: …` | `--progress` writes progress events to stderr. |
 
 `construction-values` takes the endpoint body as written, which is the two-item
@@ -381,6 +384,61 @@ The server's default upload limit is 256 MiB; a larger body is rejected with
 directory: blobs live in `<knowledge base path>.blobs`, not in the knowledge
 base file, and the client cannot reach them through a server that serves a
 different knowledge base.
+
+## Garbage collection
+
+`collect-garbage` removes blobs that no statement refers to. A statement refers
+to a blob with the built-in construction `blob ·· "<id>"`, so a blob that is
+still mentioned anywhere inside a statement's object is kept.
+
+Without `--apply` the command is a dry run. It lists candidates but deletes
+nothing:
+
+```sh
+everything_client collect-garbage
+```
+
+```text
+dry run: true
+candidates: 1
+removed: 0
+bytes freed: 0
+skipped recent: 0
+candidate 3f0c…
+```
+
+`--apply` deletes the candidates and reports what was removed:
+
+```sh
+everything_client collect-garbage --apply
+```
+
+```text
+dry run: false
+candidates: 1
+removed: 1
+bytes freed: 1234
+skipped recent: 0
+candidate 3f0c…
+```
+
+Unreferenced blobs younger than one hour are listed as
+`skipped recent: N` and are not removed. The grace period protects an upload
+that is not yet referenced. `--format json` or `--raw` prints the full response
+instead:
+
+```json
+{
+  "dryRun": false,
+  "candidates": ["<id>"],
+  "removed": ["<id>"],
+  "bytesFreed": 1234,
+  "skippedRecent": []
+}
+```
+
+Deletion through this command is permanent. Move a blob aside before collecting
+if you need reversible removal.
 
 ## JSON mode
 

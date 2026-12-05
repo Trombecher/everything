@@ -1,4 +1,9 @@
-use std::{net::SocketAddr, path::PathBuf};
+use std::{
+    fs::FileTimes,
+    net::SocketAddr,
+    path::PathBuf,
+    time::{Duration, SystemTime},
+};
 
 use everything::{
     knowledge::Statement,
@@ -6,7 +11,8 @@ use everything::{
 };
 use everything_db::{PersistentKnowledge, StatementChange};
 use everything_server::{
-    BaseKnowledge, DEFAULT_MAX_BLOB_SIZE, KnowledgeServer, ServerOptions, seed_base_knowledge,
+    BLOB_GARBAGE_GRACE_PERIOD, BaseKnowledge, DEFAULT_MAX_BLOB_SIZE, KnowledgeServer,
+    ServerOptions, seed_base_knowledge,
 };
 use reqwest::{
     Client, Method, Response, StatusCode,
@@ -91,6 +97,28 @@ impl TestServer {
         PathBuf::from(path)
     }
 
+    /// The file path of a stored blob below the blob directory.
+    fn blob_path(&self, id: &str) -> PathBuf {
+        self.blob_directory()
+            .join(&id[..2])
+            .join(&id[2..4])
+            .join(id)
+    }
+
+    /// Sets the modification time of a stored blob to `age` ago.
+    fn backdate_blob(&self, id: &str, age: Duration) {
+        let path = self.blob_path(id);
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap_or_else(|error| panic!("failed to open {}: {error}", path.display()));
+
+        file.set_times(FileTimes::new().set_modified(SystemTime::now() - age))
+            .unwrap_or_else(|error| {
+                panic!("failed to set the time of {}: {error}", path.display())
+            });
+    }
+
     async fn upload(&self, bytes: &[u8]) -> Response {
         self.client
             .post(self.url("/api/v1/blobs"))
@@ -158,6 +186,18 @@ impl TestServer {
             .expect("the request succeeds")
     }
 
+    /// Runs garbage collection and returns the response body.
+    async fn collect_garbage(&self, body: &Value) -> Value {
+        let response = self.post("/api/v1/collectGarbage", body).await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+
+        response
+            .json::<Value>()
+            .await
+            .expect("the garbage collection response is JSON")
+    }
+
     async fn shutdown(self) {
         let Self {
             _directory,
@@ -195,6 +235,16 @@ fn object_json(object: &Object) -> Value {
                 .collect::<Vec<_>>(),
         }),
     }
+}
+
+/// Builds the object `blob ·· "<id>"`.
+fn blob_reference(id: &str) -> Object {
+    Construction::new(Atom::BLOB.into(), Composite::from(id).into()).into()
+}
+
+/// A statement object that refers to a blob from inside a composite.
+fn blob_statement_object(id: &str) -> Object {
+    Composite::from([blob_reference(id)]).into()
 }
 
 /// Builds a node, i.e. a composite containing one property construction.
@@ -970,6 +1020,130 @@ async fn rejects_malformed_ids_and_reports_absent_ones() {
         .await
         .expect("the request succeeds");
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn garbage_collection_removes_only_unreferenced_blobs_on_apply() {
+    let referenced_content = b"referenced blob";
+    let unreferenced_content = b"unreferenced blob";
+    let referenced = blake3::hash(referenced_content).to_hex().to_string();
+    let unreferenced = blake3::hash(unreferenced_content).to_hex().to_string();
+    let statement = Statement {
+        atom: Atom(1),
+        object: blob_statement_object(&referenced),
+    };
+
+    let server = TestServer::start_with(|knowledge| {
+        knowledge
+            .store(std::iter::once(StatementChange::Add(&statement)))
+            .expect("the referencing statement is stored");
+    })
+    .await;
+
+    assert_eq!(server.upload_id(referenced_content).await, referenced);
+    assert_eq!(server.upload_id(unreferenced_content).await, unreferenced);
+
+    // Only the unreferenced blob is old enough to collect.
+    server.backdate_blob(&unreferenced, 2 * BLOB_GARBAGE_GRACE_PERIOD);
+
+    // An empty JSON object is a dry run.
+    let dry_run = server.collect_garbage(&json!({})).await;
+
+    assert_eq!(dry_run["dryRun"], true);
+    assert_eq!(dry_run["candidates"], json!([unreferenced.clone()]));
+    assert_eq!(dry_run["removed"], json!([]));
+    assert_eq!(dry_run["bytesFreed"], 0);
+    assert_eq!(dry_run["skippedRecent"], json!([]));
+
+    let mut expected = vec![referenced.clone(), unreferenced.clone()];
+    expected.sort();
+    assert_eq!(server.blob_ids().await, expected);
+
+    let applied = server.collect_garbage(&json!({"dryRun": false})).await;
+
+    assert_eq!(applied["dryRun"], false);
+    assert_eq!(applied["candidates"], json!([unreferenced.clone()]));
+    assert_eq!(applied["removed"], json!([unreferenced.clone()]));
+    assert_eq!(applied["bytesFreed"], unreferenced_content.len() as u64);
+    assert_eq!(applied["skippedRecent"], json!([]));
+
+    assert_eq!(server.blob_ids().await, vec![referenced.clone()]);
+
+    let response = server.get(&format!("/api/v1/blobs/{referenced}")).await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn garbage_collection_skips_a_fresh_unreferenced_blob() {
+    let server = TestServer::start().await;
+    let content = b"fresh blob";
+    let id = server.upload_id(content).await;
+
+    let result = server.collect_garbage(&json!({"dryRun": false})).await;
+
+    assert_eq!(result["candidates"], json!([]));
+    assert_eq!(result["removed"], json!([]));
+    assert_eq!(result["bytesFreed"], 0);
+    assert_eq!(result["skippedRecent"], json!([id.clone()]));
+
+    assert_eq!(server.blob_ids().await, vec![id]);
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn garbage_collection_keeps_a_nested_reference() {
+    let content = b"nested blob";
+    let id = blake3::hash(content).to_hex().to_string();
+
+    // `blob ·· "<id>"` sits inside a composite, which itself sits inside a
+    // `contains` construction.
+    let nested: Object = Construction::new(
+        Atom::CONTAINS.into(),
+        Composite::from([blob_reference(&id)]).into(),
+    )
+    .into();
+    let statement = Statement {
+        atom: Atom(2),
+        object: nested,
+    };
+
+    let server = TestServer::start_with(|knowledge| {
+        knowledge
+            .store(std::iter::once(StatementChange::Add(&statement)))
+            .expect("the nested statement is stored");
+    })
+    .await;
+
+    assert_eq!(server.upload_id(content).await, id);
+    server.backdate_blob(&id, 2 * BLOB_GARBAGE_GRACE_PERIOD);
+
+    let result = server.collect_garbage(&json!({"dryRun": false})).await;
+
+    assert_eq!(result["candidates"], json!([]));
+    assert_eq!(result["removed"], json!([]));
+    assert_eq!(server.blob_ids().await, vec![id]);
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn garbage_collection_rejects_invalid_json() {
+    let server = TestServer::start().await;
+
+    let response = server
+        .client
+        .post(server.url("/api/v1/collectGarbage"))
+        .body("{ not json")
+        .send()
+        .await
+        .expect("the request succeeds");
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
     server.shutdown().await;
 }

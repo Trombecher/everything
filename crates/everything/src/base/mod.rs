@@ -225,6 +225,11 @@ pub static BASE: LazyLock<Knowledge> = LazyLock::new(|| {
     // occur on any subject, but its value must be an atom.
     declare_property_constructor(&mut base, Atom::FUNCTION_ORIGIN, accepts_only_atoms());
 
+    // A blob reference may occur on any subject. Its value is the 64-character
+    // lowercase hexadecimal id of a blob. The constraint only requires text;
+    // the id is parsed when it is used, not when it is stored.
+    declare_property_constructor(&mut base, Atom::BLOB, accepts_only_text());
+
     // Integers have a non-negative successor value and a non-positive
     // predecessor value.
     for (atom, constraint) in [

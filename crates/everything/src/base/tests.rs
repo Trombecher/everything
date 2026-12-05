@@ -208,6 +208,36 @@ fn function_origin_requires_an_atom_value() {
 }
 
 #[test]
+fn blob_accepts_only_text_values() {
+    let id = "0123456789abcdef".repeat(4);
+
+    assert!(property_value_is_valid(
+        Atom::BLOB,
+        Composite::from(id.as_str()).into()
+    ));
+
+    for value in [
+        integer(1),
+        Atom::TRUE.into(),
+        Construction::new(Atom::ATOM.into(), Atom(3011).into()).into(),
+    ] {
+        assert!(!property_value_is_valid(Atom::BLOB, value));
+    }
+}
+
+#[test]
+fn blob_accepts_any_subject() {
+    let property: Object = Construction::new(
+        Atom::BLOB.into(),
+        Composite::from("0123456789abcdef".repeat(4).as_str()).into(),
+    )
+    .into();
+    let subject: Object = Composite::from([property]).into();
+
+    assert!(BASE.object_is_valid(&subject).is_ok());
+}
+
+#[test]
 fn function_origin_accepts_any_subject() {
     let property: Object =
         Construction::new(Atom::FUNCTION_ORIGIN.into(), Atom(3010).into()).into();

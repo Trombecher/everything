@@ -9,8 +9,8 @@ mod tests;
 use std::time::Duration;
 
 use everything_wire::{
-    JsonAtom, JsonBlobId, JsonBlobUploadResponse, JsonIteratorToken, JsonValidationEvent,
-    JsonValidationResponse,
+    JsonAtom, JsonBlobId, JsonBlobUploadResponse, JsonCollectGarbageRequest,
+    JsonCollectGarbageResponse, JsonIteratorToken, JsonValidationEvent, JsonValidationResponse,
 };
 use reqwest::{RequestBuilder, Response, StatusCode, Url};
 use serde::de::DeserializeOwned;
@@ -165,6 +165,22 @@ impl EverythingClient {
     /// Returns the ids of all stored blobs, sorted by the server.
     pub async fn blob_ids(&self) -> Result<Vec<JsonBlobId>, Error> {
         let request = self.http.get(self.endpoint("blobs")).timeout(self.timeout);
+
+        self.send_json(request).await
+    }
+
+    /// Collects unreferenced blobs, or reports them when `dry_run` is set.
+    ///
+    /// Removal is permanent. A dry run changes nothing.
+    pub async fn collect_garbage(
+        &self,
+        dry_run: bool,
+    ) -> Result<JsonCollectGarbageResponse, Error> {
+        let request = self
+            .http
+            .post(self.endpoint("collectGarbage"))
+            .timeout(self.timeout)
+            .json(&JsonCollectGarbageRequest { dry_run });
 
         self.send_json(request).await
     }

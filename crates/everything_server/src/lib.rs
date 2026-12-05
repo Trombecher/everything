@@ -10,6 +10,7 @@ mod tests;
 mod wire;
 
 pub use base_knowledge::BaseKnowledge;
+pub use blobs::BLOB_GARBAGE_GRACE_PERIOD;
 pub use wire::{DslEvaluateResponse, DslIteratorPage, DslValues, JsonObject};
 
 use std::{
@@ -354,6 +355,7 @@ impl KnowledgeServer {
                 "/api/v1/blobs/{id}",
                 get(blobs::get_blob).head(blobs::head_blob),
             )
+            .route("/api/v1/collectGarbage", post(blobs::collect_garbage))
             .route(
                 "/api/v1/servingPath",
                 get(routes_v1::serving_knowledge_base_path),
