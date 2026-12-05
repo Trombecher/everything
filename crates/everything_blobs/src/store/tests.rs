@@ -200,6 +200,40 @@ fn remove_blob_moves_to_a_path() -> io::Result<()> {
 }
 
 #[test]
+fn copy_to_keeps_the_blob_and_writes_the_destination() -> io::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let store = store(&directory);
+    let content: &[u8] = b"to be copied";
+    let id = store.put(content)?;
+    let destination = directory.path().join("copied").join("blob.bin");
+
+    store.copy_to(id, &destination)?;
+
+    assert!(store.contains(id)?);
+    assert_eq!(fs::read(&destination)?, content);
+    assert_eq!(read_blob(&store, id)?, content);
+
+    Ok(())
+}
+
+#[test]
+fn copy_to_reports_a_missing_blob() -> io::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let store = store(&directory);
+    let missing = BlobId(*blake3::hash(b"absent").as_bytes());
+    let destination = directory.path().join("copied.bin");
+
+    let error = store
+        .copy_to(missing, &destination)
+        .expect_err("the blob does not exist");
+
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert!(!destination.exists());
+
+    Ok(())
+}
+
+#[test]
 fn remove_blob_reports_a_missing_blob() -> io::Result<()> {
     let directory = tempfile::tempdir()?;
     let store = store(&directory);

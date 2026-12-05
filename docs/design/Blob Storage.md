@@ -74,8 +74,22 @@ file.
 - **Where trashing lives.** In the Explorer, which can move a blob's path to the
   desktop trash itself. The storage crate has no trash dependency and works on a
   headless server.
-- **No data over Tauri IPC.** Blob bytes always travel over HTTP, like every
-  other knowledge request.
+- **No data over Tauri IPC.** Blob bytes never cross the Tauri IPC boundary.
+  Remote connections use HTTP, like every other knowledge request; for a local
+  knowledge base the Explorer's backend operates on the store directly.
+
+## Local Blob Actions
+
+The Explorer does not route blob bytes through the webview. For a local
+knowledge base it copies a blob out of the store, moves one out of the store,
+and moves files into the store with `everything_blobs` (`copy_to`,
+`remove_blob` with `RemoveBlobMode::MoveTo`, and `put_file_move`). Trashing a
+blob uses the desktop trash from the Explorer backend. Only remote connections
+need HTTP, where the backend fetches or uploads the bytes itself so that they do
+not travel over Tauri IPC.
+
+Move-out falls back to a copy followed by a removal when the destination and the
+store are on different filesystems.
 
 ## See Also
 

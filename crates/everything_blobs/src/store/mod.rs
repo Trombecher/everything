@@ -316,9 +316,37 @@ impl BlobStore {
                     fs::create_dir_all(parent)?;
                 }
 
-                fs::rename(blob_path, path).map_err(Into::into)
+                match fs::rename(&blob_path, path) {
+                    Ok(()) => Ok(()),
+                    // A move across filesystems needs a copy and a removal.
+                    Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+                        fs::copy(&blob_path, path)?;
+                        fs::remove_file(&blob_path)?;
+
+                        Ok(())
+                    }
+                    Err(error) => Err(error.into()),
+                }
             }
         }
+    }
+
+    /// Copies a blob to `destination`, creating missing parent directories.
+    ///
+    /// The blob stays in the store.
+    ///
+    /// # Errors
+    ///
+    /// On IO, for example [`io::ErrorKind::NotFound`] when the blob does not
+    /// exist.
+    pub fn copy_to(&self, blob_id: BlobId, destination: &Path) -> Result<(), io::Error> {
+        if let Some(parent) = destination.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        fs::copy(blob_id.path(&self.root), destination)?;
+
+        Ok(())
     }
 
     /// Moves the file at the given path into the blob store.
