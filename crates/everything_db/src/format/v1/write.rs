@@ -9,18 +9,23 @@ use crate::{
     format::{
         leb128,
         v1::{
-            OBJECT_TYPE_ATOM, OBJECT_TYPE_BYTE, OBJECT_TYPE_CHARACTER_1, OBJECT_TYPE_CHARACTER_2,
-            OBJECT_TYPE_CHARACTER_3, OBJECT_TYPE_CHARACTER_4, OBJECT_TYPE_COMPOSITE,
-            OBJECT_TYPE_CONSTRUCTION, OBJECT_TYPE_NEGATIVE_INTEGER, OBJECT_TYPE_POSITIVE_INTEGER,
-            OBJECT_TYPE_TEXT, OBJECT_TYPE_ZERO, STATEMENT_CHANGE_ADD, STATEMENT_CHANGE_REMOVE,
+            ALIGNMENT_UNIT, COMMIT_RECORD_KIND, OBJECT_TYPE_ATOM, OBJECT_TYPE_BYTE,
+            OBJECT_TYPE_CHARACTER_1, OBJECT_TYPE_CHARACTER_2, OBJECT_TYPE_CHARACTER_3,
+            OBJECT_TYPE_CHARACTER_4, OBJECT_TYPE_COMPOSITE, OBJECT_TYPE_CONSTRUCTION,
+            OBJECT_TYPE_NEGATIVE_INTEGER, OBJECT_TYPE_POSITIVE_INTEGER, OBJECT_TYPE_TEXT,
+            OBJECT_TYPE_ZERO, STATEMENT_CHANGE_ADD, STATEMENT_CHANGE_REMOVE,
         },
     },
 };
 
 /// Writes the knowledge base content (the version 1 payload) to `out`.
 ///
-/// Everything is written into the base; the change log is empty.
-pub(super) fn write_knowledge(knowledge: &Knowledge, out: &mut Vec<u8>) {
+/// Everything is written into the base. The change log consists of the commit
+/// record for an empty batch followed by the zero padding up to the next
+/// alignment boundary, so the full write always ends on a boundary.
+///
+/// `file_offset` is the file offset at which `out[0]` will be written.
+pub(super) fn write_knowledge(knowledge: &Knowledge, file_offset: u64, out: &mut Vec<u8>) {
     // Reserve the base length and the reserved bytes (32 bytes in total).
     // The base length is filled in once the base has been written.
     let base_length_position = out.len();
@@ -38,12 +43,72 @@ pub(super) fn write_knowledge(knowledge: &Knowledge, out: &mut Vec<u8>) {
 
     out[base_length_position..base_length_position + 8]
         .copy_from_slice(&base_length_in_bytes.to_le_bytes());
+
+    // The full write commits an empty batch, so that a change log that starts
+    // on a boundary can never be mistaken for a torn first batch.
+    write_commit_record(out, &[]);
+    pad_to_alignment(file_offset, out);
 }
 
-/// Appends the given statement changes to `out` in the change log format.
+/// Writes a whole batch: the change records, their commit record, and the
+/// padding up to the next alignment boundary.
 ///
-/// This appends to a file that was previously written by [`write_knowledge`]
-/// (or by a previous incremental change), and never modifies the base.
+/// `file_offset` is the file offset at which `out[0]` will be written. `out` may
+/// already contain an adoption commit and its padding.
+pub(super) fn change_knowledge_incremental<'a>(
+    changes: impl Iterator<Item = StatementChange<'a>>,
+    file_offset: u64,
+    out: &mut Vec<u8>,
+) {
+    let records_start = out.len();
+    let records_file_offset =
+        file_offset + u64::try_from(records_start).expect("the output fits in a u64");
+
+    assert!(
+        records_file_offset.is_multiple_of(ALIGNMENT_UNIT),
+        "a batch must start on an alignment boundary"
+    );
+
+    write_changes(changes, out);
+
+    let batch_checksum = checksum(&out[records_start..]);
+    write_commit_record_for_checksum(batch_checksum, out);
+    pad_to_alignment(file_offset, out);
+}
+
+/// Appends a commit record for `records` to `out`.
+pub(super) fn write_commit_record(out: &mut Vec<u8>, records: &[u8]) {
+    write_commit_record_for_checksum(checksum(records), out);
+}
+
+/// Appends a commit record for an already computed checksum to `out`.
+pub(super) fn write_commit_record_for_checksum(checksum: [u8; 32], out: &mut Vec<u8>) {
+    out.push(COMMIT_RECORD_KIND);
+    out.extend_from_slice(&checksum);
+}
+
+/// Appends zeros to `out` until `file_offset + out.len()` is a multiple of the
+/// alignment unit.
+pub(super) fn pad_to_alignment(file_offset: u64, out: &mut Vec<u8>) {
+    let length = file_offset + u64::try_from(out.len()).expect("the output fits in a u64");
+
+    if !length.is_multiple_of(ALIGNMENT_UNIT) {
+        let padding = usize::try_from(ALIGNMENT_UNIT - length % ALIGNMENT_UNIT)
+            .expect("the padding fits in a usize");
+
+        out.resize(out.len() + padding, 0);
+    }
+}
+
+/// The BLAKE3-256 hash of `bytes`.
+fn checksum(bytes: &[u8]) -> [u8; 32] {
+    *blake3::hash(bytes).as_bytes()
+}
+
+/// Appends the given statement changes to `out` as change records.
+///
+/// This writes only the records. It neither appends a commit record nor
+/// padding, and never modifies the base.
 pub(super) fn write_changes<'a>(
     changes: impl Iterator<Item = StatementChange<'a>>,
     out: &mut Vec<u8>,

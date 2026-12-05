@@ -340,6 +340,7 @@ dependencies = [
 name = "everything_db"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "everything",
  "memmap2",
  "num_enum",

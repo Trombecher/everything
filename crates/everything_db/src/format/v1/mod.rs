@@ -8,13 +8,23 @@ use everything::knowledge::Knowledge;
 use num_enum::TryFromPrimitive;
 use zerocopy::{FromBytes, Immutable, KnownLayout, little_endian::U64};
 
-use crate::format::{FileFormatApiContract, ParseError};
+use crate::format::{FileFormatApiContract, ParseError, RecoveredKnowledge};
 
 // Wire discriminants. Reading and writing must agree on these, so they
 // are defined once here and referenced by both the enums and the writer.
 
 const STATEMENT_CHANGE_ADD: u8 = 1;
 const STATEMENT_CHANGE_REMOVE: u8 = 2;
+const COMMIT_RECORD_KIND: u8 = 3;
+
+/// The length of a commit record: its kind byte and a 32-byte BLAKE3 hash.
+const COMMIT_RECORD_LENGTH: u64 = 33;
+
+/// The alignment unit of the file format, measured from the start of the file.
+const ALIGNMENT_UNIT: u64 = 4096;
+
+/// The length of the version 1 payload header (base length and reserved bytes).
+const PAYLOAD_HEADER_LENGTH: u64 = 32;
 
 const OBJECT_TYPE_ATOM: u8 = 1;
 const OBJECT_TYPE_ZERO: u8 = 2;
@@ -63,21 +73,40 @@ struct MappedKnowledgeBaseContent {
 
 pub struct FileFormatApiV1;
 
+impl FileFormatApiV1 {
+    /// Writes the version 1 payload at `file_offset` in the file.
+    pub(super) fn write_knowledge_at(knowledge: &Knowledge, file_offset: u64, out: &mut Vec<u8>) {
+        write::write_knowledge(knowledge, file_offset, out);
+    }
+
+    pub(super) fn write_commit_record_for_checksum(checksum: [u8; 32], out: &mut Vec<u8>) {
+        write::write_commit_record_for_checksum(checksum, out);
+    }
+
+    pub(super) fn pad_to_alignment(file_offset: u64, out: &mut Vec<u8>) {
+        write::pad_to_alignment(file_offset, out);
+    }
+}
+
 impl FileFormatApiContract for FileFormatApiV1 {
     fn read_knowledge(bytes: &[u8]) -> Result<Knowledge, ParseError> {
         read::parse_knowledge(bytes)
     }
 
+    fn recover_knowledge(bytes: &[u8]) -> Result<RecoveredKnowledge, ParseError> {
+        read::recover_knowledge(bytes)
+    }
+
     fn write_knowledge(knowledge: &Knowledge, out: &mut Vec<u8>) {
-        // Write knowledge here, all into base, no changes.
-        write::write_knowledge(knowledge, out);
+        // A version 1 payload always starts after the 32-byte file header.
+        Self::write_knowledge_at(knowledge, crate::format::FILE_HEADER_LENGTH, out);
     }
 
     fn change_knowledge_incremental<'a>(
         changes: impl Iterator<Item = crate::StatementChange<'a>>,
+        file_offset: u64,
         out: &mut Vec<u8>,
     ) {
-        // Write changes into out.
-        write::write_changes(changes, out);
+        write::change_knowledge_incremental(changes, file_offset, out);
     }
 }
