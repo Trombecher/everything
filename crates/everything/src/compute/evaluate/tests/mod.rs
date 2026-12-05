@@ -19,6 +19,7 @@ mod has_property;
 mod intersection;
 mod is_atom;
 mod is_byte;
+mod is_bytes;
 mod is_character;
 mod is_composite;
 mod is_construction;

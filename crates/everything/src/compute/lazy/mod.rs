@@ -125,6 +125,34 @@ fn object_is_text(object: &Object, knowledge: &Knowledge) -> bool {
     item.is_character() && object_is_text(&tail, knowledge)
 }
 
+/// Returns `true` iff `object` is a bytes object.
+///
+/// Canonical bytes and the empty composite are the fast path. Because bytes are
+/// a list of bytes and the list model is open, other objects are checked
+/// structurally: they must have exactly one `list_item` and one `list_tail`
+/// property, the item must be a byte, and the tail must itself be bytes.
+fn object_is_bytes(object: &Object, knowledge: &Knowledge) -> bool {
+    if object.is_canonical_bytes() {
+        return true;
+    }
+
+    let Some(item) = knowledge
+        .query_construction_values(object, Atom::LIST_ITEM.into())
+        .and_then(|mut values| values.next_and_last())
+    else {
+        return false;
+    };
+
+    let Some(tail) = knowledge
+        .query_construction_values(object, Atom::LIST_TAIL.into())
+        .and_then(|mut values| values.next_and_last())
+    else {
+        return false;
+    };
+
+    item.is_byte() && object_is_bytes(&tail, knowledge)
+}
+
 impl From<Object> for LazyObject {
     fn from(object: Object) -> Self {
         Self::Eager(object)
@@ -183,6 +211,21 @@ impl LazyObject {
         match self {
             Self::Eager(object) => object_is_text(object, knowledge),
             Self::Node(node) => object_is_text(&node.clone().into_object(), knowledge),
+            Self::Set(set) => !set.has_at_least_one_item(knowledge),
+        }
+    }
+
+    /// Returns `true` iff `self` is bytes.
+    ///
+    /// Bytes are an open list of bytes, so additional properties do not
+    /// disqualify an object. Canonical bytes and the empty composite are
+    /// recognized without walking the list. A deferred set is bytes iff it is
+    /// empty, because its materialized form is then the empty composite.
+    #[must_use]
+    pub fn is_bytes(&self, knowledge: &Knowledge) -> bool {
+        match self {
+            Self::Eager(object) => object_is_bytes(object, knowledge),
+            Self::Node(node) => object_is_bytes(&node.clone().into_object(), knowledge),
             Self::Set(set) => !set.has_at_least_one_item(knowledge),
         }
     }

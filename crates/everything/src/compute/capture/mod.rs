@@ -367,6 +367,9 @@ fn capture_with_mode(
         Node::IsByte(inner) => {
             Node::IsByte(recurse!(inner, additional_depth, evaluation_context, knowledge).into())
         }
+        Node::IsBytes(inner) => {
+            Node::IsBytes(recurse!(inner, additional_depth, evaluation_context, knowledge).into())
+        }
         Node::IsNode(inner) => {
             Node::IsNode(recurse!(inner, additional_depth, evaluation_context, knowledge).into())
         }

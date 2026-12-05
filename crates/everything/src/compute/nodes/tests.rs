@@ -108,6 +108,7 @@ fn node_round_trip() {
         Node::IsCharacter(Node::Literal(a.clone()).into()),
         Node::IsText(Node::Literal(a.clone()).into()),
         Node::IsByte(Node::Literal(a.clone()).into()),
+        Node::IsBytes(Node::Literal(a.clone()).into()),
         Node::IsNode(Node::Literal(a.clone()).into()),
         Node::SetEvery {
             set: Node::Literal(a.clone()).into(),
@@ -333,12 +334,14 @@ fn node_parse_error_display_uses_node_names() {
     assert_eq!(NodeKind::IsCharacter.to_string(), "is character");
     assert_eq!(NodeKind::IsText.to_string(), "is text");
     assert_eq!(NodeKind::IsByte.to_string(), "is byte");
+    assert_eq!(NodeKind::IsBytes.to_string(), "is bytes");
     assert_eq!(NodeProperty::AndSecond.to_string(), "node_and_second");
     assert_eq!(NodeProperty::IsNode.to_string(), "node_is_node");
     assert_eq!(NodeProperty::IsInteger.to_string(), "node_is_integer");
     assert_eq!(NodeProperty::IsCharacter.to_string(), "node_is_character");
     assert_eq!(NodeProperty::IsText.to_string(), "node_is_text");
     assert_eq!(NodeProperty::IsByte.to_string(), "node_is_byte");
+    assert_eq!(NodeProperty::IsBytes.to_string(), "node_is_bytes");
     assert_eq!(
         NodeProperty::CompositeFromSet.to_string(),
         "node_composite_from_set"

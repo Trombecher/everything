@@ -39,6 +39,7 @@ fn raw_node_constructors_round_trip() {
         RawNode::is_character(RawNode::literal(Object::new_integer(BigInt::from(1)))),
         RawNode::is_text(RawNode::literal(Object::new_integer(BigInt::from(1)))),
         RawNode::is_byte(RawNode::literal(Object::new_integer(BigInt::from(1)))),
+        RawNode::is_bytes(RawNode::literal(Object::new_integer(BigInt::from(1)))),
         RawNode::is_node(RawNode::literal(Object::new_integer(BigInt::from(1)))),
     ];
 

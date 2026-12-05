@@ -189,6 +189,7 @@ enum Task {
     IsCharacter,
     IsText,
     IsByte,
+    IsBytes,
     IsNode,
 }
 
@@ -239,6 +240,10 @@ fn resolve_evaluate_node(
         }
         Node::IsByte(inner) => {
             tasks.push(Task::IsByte);
+            tasks.push(Task::Evaluate(Arc::clone(inner)));
+        }
+        Node::IsBytes(inner) => {
+            tasks.push(Task::IsBytes);
             tasks.push(Task::Evaluate(Arc::clone(inner)));
         }
         Node::IsNode(inner) => {
@@ -940,6 +945,11 @@ impl Evaluator {
                 let object = evaluated.pop().unwrap();
 
                 evaluated.push(LazyObject::Eager(object.is_byte().into()));
+            }
+            Task::IsBytes => {
+                let object = evaluated.pop().unwrap();
+
+                evaluated.push(LazyObject::Eager(object.is_bytes(knowledge).into()));
             }
             Task::IsNode => {
                 let object = evaluated.pop().unwrap();

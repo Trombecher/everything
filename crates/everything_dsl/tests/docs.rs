@@ -242,6 +242,7 @@ headings! {
     IsCharacter => "Is Character",
     IsText => "Is Text",
     IsByte => "Is Byte",
+    IsBytes => "Is Bytes",
     IsNode => "Is Node",
     SetFold => "Set Fold",
     NewConstruction => "New Construction",

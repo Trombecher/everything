@@ -297,6 +297,12 @@ impl RawNode {
         Self::IsByte(child(object))
     }
 
+    /// Creates an is-bytes node.
+    #[must_use]
+    pub fn is_bytes(object: impl Into<Self>) -> Self {
+        Self::IsBytes(child(object))
+    }
+
     /// Creates an is-node node.
     #[must_use]
     pub fn is_node(object: impl Into<Self>) -> Self {

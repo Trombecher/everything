@@ -206,6 +206,12 @@ pub enum Node {
     IsText(Arc<Node>),
     /// Evaluates to `true` iff the inner result is a byte.
     IsByte(Arc<Node>),
+    /// Evaluates to `true` iff the inner result is bytes.
+    ///
+    /// Bytes are an open list of bytes, so non-canonical objects with additional
+    /// properties may be bytes as well. Canonical bytes and the empty composite
+    /// are recognized without walking the list.
+    IsBytes(Arc<Node>),
     /// Evaluates to `true` iff the inner result parses as a valid node in the
     /// current knowledge. Atoms and composites can be nodes; a construction is
     /// never a node and yields `false`, as does `undefined` or any object that
@@ -466,6 +472,7 @@ impl Node {
             }
             RawNode::IsText(object) => Self::IsText(child!(NodeProperty::IsText, &object)),
             RawNode::IsByte(object) => Self::IsByte(child!(NodeProperty::IsByte, &object)),
+            RawNode::IsBytes(object) => Self::IsBytes(child!(NodeProperty::IsBytes, &object)),
             RawNode::IsNode(object) => Self::IsNode(child!(NodeProperty::IsNode, &object)),
             RawNode::SetEvery { set, predicate } => Self::SetEvery {
                 set: child!(NodeProperty::SetEverySet, &set),
@@ -678,6 +685,7 @@ impl Node {
             Self::IsCharacter(object) => RawNode::IsCharacter(object.into_object()),
             Self::IsText(object) => RawNode::IsText(object.into_object()),
             Self::IsByte(object) => RawNode::IsByte(object.into_object()),
+            Self::IsBytes(object) => RawNode::IsBytes(object.into_object()),
             Self::IsNode(object) => RawNode::IsNode(object.into_object()),
             Self::SetEvery { set, predicate } => RawNode::SetEvery {
                 set: set.into_object(),

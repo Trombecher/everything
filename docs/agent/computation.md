@@ -637,8 +637,16 @@ value is text.
 
 ## Is Byte
 
-`is_byte(%x%)` is `node_is_byte ·· %x%`. Bytes are closed: only canonical byte
-composites with exactly the eight bit slots match.
+`is_byte(%x%)` is `node_is_byte ·· %x%`. A byte is closed: only a canonical byte
+composite with exactly the eight bit slots matches.
+
+## Is Bytes
+
+`is_bytes(%x%)` is `node_is_bytes ·· %x%`. Bytes are a list of bytes, and the
+list model is open: a bytes object may carry additional properties. The check
+accepts the empty composite, canonical bytes composites, and any object with
+exactly one `list_item` whose value is a byte and one `list_tail` whose value is
+bytes.
 
 ## Is Node
 

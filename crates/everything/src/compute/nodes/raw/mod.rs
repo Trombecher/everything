@@ -198,6 +198,7 @@ pub enum RawNode {
     IsCharacter(Object),
     IsText(Object),
     IsByte(Object),
+    IsBytes(Object),
     IsNode(Object),
     SetEvery {
         set: Object,
@@ -589,6 +590,11 @@ impl RawNode {
         );
 
         xor_with!(
+            NodeKind::IsBytes,
+            construction_value(object, knowledge, Atom::NODE_IS_BYTES.into()).map(Self::IsBytes)
+        );
+
+        xor_with!(
             NodeKind::IsNode,
             construction_value(object, knowledge, Atom::NODE_IS_NODE.into()).map(Self::IsNode)
         );
@@ -839,6 +845,7 @@ impl RawNode {
             Self::IsCharacter(object) => unary_property(Atom::NODE_IS_CHARACTER, object),
             Self::IsText(object) => unary_property(Atom::NODE_IS_TEXT, object),
             Self::IsByte(object) => unary_property(Atom::NODE_IS_BYTE, object),
+            Self::IsBytes(object) => unary_property(Atom::NODE_IS_BYTES, object),
             Self::IsNode(object) => unary_property(Atom::NODE_IS_NODE, object),
             Self::SetEvery { set, predicate } => binary_properties(
                 Atom::NODE_SET_EVERY_SET,

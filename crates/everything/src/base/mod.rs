@@ -344,6 +344,7 @@ pub static BASE: LazyLock<Knowledge> = LazyLock::new(|| {
         Atom::NODE_IS_CHARACTER,
         Atom::NODE_IS_TEXT,
         Atom::NODE_IS_BYTE,
+        Atom::NODE_IS_BYTES,
         Atom::NODE_IS_NODE,
         Atom::NODE_NEW_CONSTRUCTION_CONSTRUCTOR,
         Atom::NODE_NEW_CONSTRUCTION_VALUE,

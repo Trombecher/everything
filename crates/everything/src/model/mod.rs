@@ -97,6 +97,20 @@ impl Object {
         }
     }
 
+    /// Returns `true` iff this object is a canonical bytes object.
+    ///
+    /// The empty composite is the empty bytes list and is therefore canonical
+    /// bytes as well. Non-canonical bytes, which are an open list of bytes with
+    /// additional properties, are not detected by this fast check.
+    #[must_use]
+    pub fn is_canonical_bytes(&self) -> bool {
+        match self {
+            Self::Composite(Composite::Bytes(_)) => true,
+            Self::Composite(composite) => composite.size() == 0,
+            _ => false,
+        }
+    }
+
     #[must_use]
     pub fn truthy(&self) -> Option<bool> {
         match self {

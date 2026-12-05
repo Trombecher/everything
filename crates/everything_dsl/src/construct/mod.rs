@@ -229,6 +229,11 @@ pub(crate) static UNARY: &[UnaryConstruct] = &[
         property: Atom::NODE_IS_BYTE,
     },
     UnaryConstruct {
+        name: "is_bytes",
+        kind: NodeKind::IsBytes,
+        property: Atom::NODE_IS_BYTES,
+    },
+    UnaryConstruct {
         name: "is_node",
         kind: NodeKind::IsNode,
         property: Atom::NODE_IS_NODE,
@@ -329,6 +334,7 @@ forms! {
     IsCharacter => Form::Construct("is_character"),
     IsText => Form::Construct("is_text"),
     IsByte => Form::Construct("is_byte"),
+    IsBytes => Form::Construct("is_bytes"),
     IsNode => Form::Construct("is_node"),
     SetFold => Form::Construct("fold_set"),
     NewConstruction => Form::BuildConstruction,

@@ -281,7 +281,7 @@ exists.
 `count`, `unwrap`, `properties_of`, `composite_from_set`, `has_a_set_item`,
 `atoms_with_property`, `atoms_with_constructor`, `constructions`,
 `constructor_of`, `value_of`, `is_atom`, `is_composite`, `is_construction`,
-`is_integer`, `is_character`, `is_text`, `is_byte`, `is_node`.
+`is_integer`, `is_character`, `is_text`, `is_byte`, `is_bytes`, `is_node`.
 
 `count(%x%)` is `⟨node_set_count ·· %x%⟩`; the others follow the same pattern with
 `node_set_unwrap_set`, `node_properties_of`, `node_composite_from_set`,
@@ -289,7 +289,7 @@ exists.
 `node_query_constructions`, `node_constructor_of_construction`,
 `node_value_of_construction`, `node_is_atom`, `node_is_composite`,
 `node_is_construction`, `node_is_integer`, `node_is_character`, `node_is_text`,
-`node_is_byte`, and `node_is_node`.
+`node_is_byte`, `node_is_bytes`, and `node_is_node`.
 
 **Dynamic construction** (see §7.3)
 

@@ -189,6 +189,23 @@ fn capture_transforms_the_is_node_child() {
 }
 
 #[test]
+fn capture_transforms_the_is_bytes_child() {
+    let mut context = EvaluationContext::default();
+    context.push(FunctionContext {
+        function: Node::function(Node::Literal(Atom(1).into())),
+        parameter: Argument::Value(LazyObject::Eager(Atom(2).into())),
+    });
+
+    let node = Node::IsBytes(Node::Parameter { depth: 0 }.into());
+    let captured = capture(&node, 0, &context, &BASE);
+
+    assert_eq!(
+        captured,
+        Node::IsBytes(Node::Literal(Atom(2).into()).into())
+    );
+}
+
+#[test]
 fn capture_transforms_all_new_composite_properties() {
     let mut context = EvaluationContext::default();
     context.push(FunctionContext {

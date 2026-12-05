@@ -137,6 +137,7 @@ recognised directly after a construct name and `(`.
 | `is_character(%x%)` | `node_is_character` |
 | `is_text(%x%)` | `node_is_text` |
 | `is_byte(%x%)` | `node_is_byte` |
+| `is_bytes(%x%)` | `node_is_bytes` |
 | `is_node(%x%)` | `node_is_node` |
 
 ## Conditional
