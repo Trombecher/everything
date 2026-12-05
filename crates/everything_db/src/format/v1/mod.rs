@@ -34,6 +34,7 @@ const OBJECT_TYPE_CHARACTER_2: u8 = 5;
 const OBJECT_TYPE_CHARACTER_3: u8 = 6;
 const OBJECT_TYPE_CHARACTER_4: u8 = 7;
 const OBJECT_TYPE_TEXT: u8 = 8;
+const OBJECT_TYPE_BYTES: u8 = 9;
 const OBJECT_TYPE_COMPOSITE: u8 = 10;
 const OBJECT_TYPE_BYTE: u8 = 11;
 const OBJECT_TYPE_POSITIVE_INTEGER: u8 = 12;
@@ -59,6 +60,7 @@ enum ObjectType {
     Character3 = OBJECT_TYPE_CHARACTER_3,
     Character4 = OBJECT_TYPE_CHARACTER_4,
     Text = OBJECT_TYPE_TEXT,
+    Bytes = OBJECT_TYPE_BYTES,
     Composite = OBJECT_TYPE_COMPOSITE,
     Byte = OBJECT_TYPE_BYTE,
 }

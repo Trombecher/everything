@@ -223,7 +223,7 @@ that tag. The complete tag table is:
 | 6 | character-3 | 3 bytes | the character set for a code point |
 | 7 | character-4 | 4 bytes | the character set for a code point |
 | 8 | text | LEB128 length, bytes | a text set |
-| 9 | *(unassigned)* | *(undefined)* | *(none; MUST NOT be used)* |
+| 9 | bytes | LEB128 length, bytes | a bytes set |
 | 10 | set | LEB128 count, objects | a set |
 | 11 | byte | 1 byte | a byte set |
 | 12 | positive integer | LEB128 length, bytes | the integer set for a positive integer |
@@ -232,8 +232,8 @@ that tag. The complete tag table is:
 
 A decoder MUST reject a tag it does not know, including all unassigned tags.
 
-Tags 4 through 8 and 10 through 13 encode *specialized representations of sets*,
-not scalar values. Their meaning is defined in [§9](#9-tag-definitions).
+Tags 4 through 13 encode *specialized representations of sets*, not scalar
+values. Their meaning is defined in [§9](#9-tag-definitions).
 
 ## 9. Tag definitions
 
@@ -284,6 +284,7 @@ A set MUST use the most specific applicable representation:
 - a set of the form `{code_point : c}` uses tag 4 through 7;
 - a byte set (eight `bit_slot_i` members) uses tag 11;
 - a non-empty text set uses tag 8;
+- a non-empty bytes set, i.e. a list whose items are byte sets, uses tag 9;
 - every other set uses tag 10, including a set whose sole member is a
   construction.
 
@@ -380,6 +381,30 @@ characters, or the empty set once no characters remain. Thus every non-empty
 text set has exactly two members and there is exactly one text set per non-empty
 UTF-8 string.
 
+### 9.9. Bytes sets (tag 9)
+
+```text
+bytes := tag:u8 length:leb128-u64 bytes:byte{length}
+```
+
+The payload is a byte length followed by that many raw bytes. The length MUST be
+at least 1; an empty bytes set does not exist. Unlike text, the content is not
+interpreted as UTF-8.
+
+A bytes set is the virtual set whose members are the two list cell
+constructions:
+
+```text
+bytes(b0 b1 ... bn) = {list_item : x_b0, list_tail : bytes(b1 ... bn)}  ; n > 0
+bytes(b0)           = {list_item : x_b0, list_tail : {}}                 ; the tail is the empty set
+```
+
+where `list_item` and `list_tail` are the reserved atoms of §10 and `x_b` is the
+byte set with mask `b` (tag 11). The tail is the bytes set of the remaining
+bytes, or the empty set once no bytes remain. Thus every non-empty bytes set has
+exactly two members and there is exactly one bytes set per non-empty byte
+string. The empty byte string is the empty set, not a bytes set.
+
 ## 10. Reserved atoms
 
 The specialized encodings of §9 are defined in terms of the following atoms.
@@ -391,8 +416,8 @@ version.
 | `zero` | 2148623498527692884679683682469014909 | zero atom, integer sets |
 | `successor_of` | 2148623541928107461725235547620677496 | positive integer sets |
 | `predecessor_of` | 2150448436013648618415526635010123333 | negative integer sets |
-| `list_item` | 2148623561006058368074852138222840554 | text sets |
-| `list_tail` | 2148623576528286069034804554905263388 | text sets |
+| `list_item` | 2148623561006058368074852138222840554 | text and bytes sets |
+| `list_tail` | 2148623576528286069034804554905263388 | text and bytes sets |
 | `code_point` | 2148623592788974381730175331142334217 | character sets |
 | `bit_off` | 2148623606609578531456976446246481504 | byte sets |
 | `bit_on` | 2148623648901638714578593280489697845 | byte sets |
@@ -426,7 +451,8 @@ MUST produce canonical encodings except where §11.3 explicitly allows a choice.
    minimal and at least 1.
 8. Every character uses the shortest tag that holds its code point.
 9. Every text set is non-empty and encoded as a byte length plus valid UTF-8.
-10. The change log contains only complete records and committed batches. A
+10. Every bytes set is non-empty and encoded as a byte length plus raw bytes.
+11. The change log contains only complete records and committed batches. A
     full write produces an empty change log: the commit record for an empty
     batch followed by zero padding.
 
@@ -462,6 +488,7 @@ there is fatal for every decoder. A decoder MUST reject:
 - an unknown or unassigned object tag in the base;
 - a truncated atom id or object in the base;
 - an invalid UTF-8 text set, or an empty text set, in the base;
+- an empty bytes set in the base;
 - an integer magnitude of zero or a length of zero;
 - a code point that is not a Unicode scalar value;
 - a knowledge base with more than one non-empty base entry for the same atom.
@@ -520,6 +547,9 @@ This table is informative; the exact error names are not part of the format.
 | truncated text | `ContentIsTooShortForText` |
 | invalid UTF-8 text | `InvalidText` |
 | empty text | `EmptyText` |
+| invalid LEB128 bytes length | `InvalidBytesLength` |
+| truncated bytes | `ContentIsTooShortForBytes` |
+| empty bytes | `EmptyBytes` |
 | truncated change kind | `ContentIsTooShortForStatementChange` |
 | unknown change kind | `InvalidStatementChange` |
 | invalid LEB128 integer length | `InvalidIntegerLength` |
@@ -610,8 +640,8 @@ file is created, replaced, or synchronized; see §15.
   document. A decoder MUST reject any other version.
 - The 24 reserved bytes are available for future extensions that do not change
   the meaning of the rest of the file. Version 1 decoders MUST ignore them.
-- Tags 9 and 14 through 255 are unassigned. A version 1 decoder MUST reject
-  unknown tags; new tags require a new version unless this document is revised.
+- Tags 14 through 255 are unassigned. A version 1 decoder MUST reject unknown
+  tags; new tags require a new version unless this document is revised.
 - Reserved atom ids are part of the format. Adding new specialized
   representations that depend on new atoms still requires a new version,
   because version 1 decoders reject their tags.
@@ -677,7 +707,7 @@ committed change log.
 | 6 | 3-byte code point |
 | 7 | 4-byte code point |
 | 8 | `leb128-u64` byte length, UTF-8 bytes |
-| 9 | unassigned - MUST NOT appear |
+| 9 | `leb128-u64` byte length, raw bytes |
 | 10 | `leb128-u64` count, count objects |
 | 11 | 1-byte bit mask |
 | 12 | `leb128-u64` magnitude length, magnitude |
@@ -719,13 +749,15 @@ record kind; the 32 bytes that follow are the BLAKE3-256 hash of empty input,
 | `@1 is 'A'` | `01000000000000000000000000000000 01 04 41` | 19 |
 | `@1 is U+1F600` | `01000000000000000000000000000000 01 06 00 F6 01` | 21 |
 | `@1 is "hi"` | `01000000000000000000000000000000 01 08 02 68 69` | 21 |
+| `@1 is [x68, x69]` | `01000000000000000000000000000000 01 09 02 68 69` | 21 |
 | `@1 is x2A` | `01000000000000000000000000000000 01 0B 2A` | 19 |
 | `@1 is {@2}` | `01000000000000000000000000000000 01 0A 01 01 02000000000000000000000000000000` | 36 |
 | `@1 is {2 : 3}` | `01000000000000000000000000000000 01 0A 01 03 01 02000000000000000000000000000000 01 03000000000000000000000000000000` | 54 |
 | `@1 is {2 : 3, 4 : 5}` | `01000000000000000000000000000000 01 0A 02 03 01 02000000000000000000000000000000 01 03000000000000000000000000000000 03 01 04000000000000000000000000000000 01 05000000000000000000000000000000` | 89 |
 
 Spaces inside the byte strings are only for readability. `x2A` denotes the byte
-set with mask `0x2A`; `U+1F600` denotes the character with that code point.
+set with mask `0x2A`; `[x68, x69]` denotes the bytes set with bytes `0x68` and
+`0x69`; `U+1F600` denotes the character with that code point.
 
 Notes on individual vectors:
 
@@ -734,6 +766,9 @@ Notes on individual vectors:
 - `@1 is "hi"` encodes two characters. The set has the two members
   `{list_item : 'h'}` and `{list_tail : "i"}`, the latter being another text set
   with the members `{list_item : 'i'}` and `{list_tail : {}}`.
+- `@1 is [x68, x69]` encodes two bytes. The set has the two members
+  `{list_item : x68}` and `{list_tail : [x69]}`, the latter being another bytes
+  set with the members `{list_item : x69}` and `{list_tail : {}}`.
 - `@1 is x2A` encodes the byte set with bits 1, 3, and 5 set.
 - `@1 is {@2}` is a generic set with one atom member; it cannot use a
   specialized tag.
@@ -806,7 +841,7 @@ does not yet satisfy this specification.
 | knowledge base | `everything::knowledge::Knowledge` (`OrdMap<Atom, Properties>`) |
 | base entry | one `(Atom, Properties)` pair of the map |
 | change record | `StatementChange::Add` / `StatementChange::Remove` |
-| specialized set | `Set::Integer`, `Set::Character`, `Set::Byte`, `Set::Text`, `Set::OneConstruction`, `Set::Any` |
+| specialized set | `Set::Integer`, `Set::Character`, `Set::Byte`, `Set::Text`, `Set::Bytes`, `Set::OneConstruction`, `Set::Any` |
 
 Known deviations of the reference implementation from this document:
 
@@ -837,3 +872,4 @@ empty base entries, ignored reserved bytes, and any ordering choice.
 | 2026-11-03 | Initial draft of version 1. |
 | 2026-11-26 | Removed the binary data variant; tag 9 is unassigned. |
 | 2026-12-05 | Amended the change log with commit-recorded, 4096-byte-aligned batches, tail recovery, and an advisory lock in the reference implementation. |
+| 2026-12-06 | Assigned tag 9 to bytes sets. |

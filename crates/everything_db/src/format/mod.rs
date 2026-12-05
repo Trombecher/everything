@@ -43,6 +43,12 @@ pub enum ParseError {
     InvalidText,
     #[error("text is empty")]
     EmptyText,
+    #[error("invalid bytes length")]
+    InvalidBytesLength,
+    #[error("content is too short for parsing bytes")]
+    ContentIsTooShortForBytes,
+    #[error("bytes are empty")]
+    EmptyBytes,
     #[error("content is too short for statement change")]
     ContentIsTooShortForStatementChange,
     #[error("expected statement change byte, found {found_byte:02X}")]

@@ -10,10 +10,10 @@ use crate::{
         leb128,
         v1::{
             ALIGNMENT_UNIT, COMMIT_RECORD_KIND, OBJECT_TYPE_ATOM, OBJECT_TYPE_BYTE,
-            OBJECT_TYPE_CHARACTER_1, OBJECT_TYPE_CHARACTER_2, OBJECT_TYPE_CHARACTER_3,
-            OBJECT_TYPE_CHARACTER_4, OBJECT_TYPE_COMPOSITE, OBJECT_TYPE_CONSTRUCTION,
-            OBJECT_TYPE_NEGATIVE_INTEGER, OBJECT_TYPE_POSITIVE_INTEGER, OBJECT_TYPE_TEXT,
-            OBJECT_TYPE_ZERO, STATEMENT_CHANGE_ADD, STATEMENT_CHANGE_REMOVE,
+            OBJECT_TYPE_BYTES, OBJECT_TYPE_CHARACTER_1, OBJECT_TYPE_CHARACTER_2,
+            OBJECT_TYPE_CHARACTER_3, OBJECT_TYPE_CHARACTER_4, OBJECT_TYPE_COMPOSITE,
+            OBJECT_TYPE_CONSTRUCTION, OBJECT_TYPE_NEGATIVE_INTEGER, OBJECT_TYPE_POSITIVE_INTEGER,
+            OBJECT_TYPE_TEXT, OBJECT_TYPE_ZERO, STATEMENT_CHANGE_ADD, STATEMENT_CHANGE_REMOVE,
         },
     },
 };
@@ -165,10 +165,11 @@ fn write_composite_object(composite: &Composite, out: &mut Vec<u8>) {
             out.push(OBJECT_TYPE_TEXT);
             write_text(text, out);
         }
-        Composite::OneConstruction(_)
-        | Composite::Bytes(_)
-        | Composite::Set(_)
-        | Composite::Any(_) => {
+        Composite::Bytes(bytes) => {
+            out.push(OBJECT_TYPE_BYTES);
+            write_bytes(bytes.as_slice(), out);
+        }
+        Composite::OneConstruction(_) | Composite::Set(_) | Composite::Any(_) => {
             out.push(OBJECT_TYPE_COMPOSITE);
             write_composite_properties(composite, out);
         }
@@ -209,6 +210,16 @@ fn write_text(text: &TextComposite, out: &mut Vec<u8>) {
         out,
     );
     out.extend_from_slice(content.as_bytes());
+}
+
+/// Writes a bytes composite: its length in bytes (LEB128) followed by its raw
+/// contents.
+fn write_bytes(bytes: &[u8], out: &mut Vec<u8>) {
+    leb128::write_leb128_u64(
+        u64::try_from(bytes.len()).expect("the bytes fit in a u64"),
+        out,
+    );
+    out.extend_from_slice(bytes);
 }
 
 /// Writes the properties of a composite, prefixed by their count.

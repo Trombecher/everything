@@ -13,8 +13,8 @@ use crate::{
         FileFormatApi, FileFormatApiContract, ParseError,
         v1::{
             ALIGNMENT_UNIT, COMMIT_RECORD_KIND, COMMIT_RECORD_LENGTH, FileFormatApiV1,
-            OBJECT_TYPE_ATOM, OBJECT_TYPE_NEGATIVE_INTEGER, OBJECT_TYPE_POSITIVE_INTEGER,
-            OBJECT_TYPE_ZERO, STATEMENT_CHANGE_ADD,
+            OBJECT_TYPE_ATOM, OBJECT_TYPE_BYTES, OBJECT_TYPE_NEGATIVE_INTEGER,
+            OBJECT_TYPE_POSITIVE_INTEGER, OBJECT_TYPE_ZERO, STATEMENT_CHANGE_ADD,
         },
     },
 };
@@ -240,6 +240,23 @@ fn round_trips_nested_bytes_composites() {
 
         assert_eq!(parsed.map, knowledge.map, "bytes {bytes:?}");
     }
+}
+
+#[test]
+fn writes_bytes_lists_as_bytes_objects() {
+    let mut knowledge = Knowledge::empty();
+
+    knowledge.add_statement(statement(
+        1,
+        Object::Composite(Composite::Bytes(
+            BytesComposite::new([0x2A, 0x00]).expect("the bytes are not empty"),
+        )),
+    ));
+
+    assert_eq!(
+        first_object_bytes(&knowledge),
+        vec![OBJECT_TYPE_BYTES, 2, 0x2A, 0x00]
+    );
 }
 
 #[test]

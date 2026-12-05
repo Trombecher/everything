@@ -12,12 +12,12 @@ layout is in [Blob Store](../spec/Blob%20Store.md).
 
 ## Why A Sibling Directory
 
-A knowledge base is a single file. Adding blob payloads to it would couple the
-file format to arbitrary binary data, and the format deliberately dropped its
-binary data variant for that reason (see
-[File Format v1](../spec/File%20Format%20v1.md), revision history). Keeping the
-payloads in `<knowledge base path>.blobs` follows the existing
-`<path>.compacting` convention and lets the file format stay exactly as it is.
+A knowledge base is a single file. Blob payloads belong in a separate store:
+they are opaque, potentially large, and are fetched and streamed independently
+of object statements. The file format can encode bytes as an object value
+(tag 9), but it does not store blob payloads. Keeping the payloads in
+`<knowledge base path>.blobs` follows the existing `<path>.compacting`
+convention and keeps the knowledge base file focused on statements.
 
 The store is created on first upload. It is always available; there is no flag,
 no format marker, and no separate setup step.

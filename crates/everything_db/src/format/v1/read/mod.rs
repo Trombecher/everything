@@ -3,7 +3,8 @@ use std::ops::Range;
 use everything::{
     knowledge::{Knowledge, Properties, Statement},
     model::{
-        Atom, ByteComposite, CharacterComposite, Composite, Construction, Object, TextComposite,
+        Atom, ByteComposite, BytesComposite, CharacterComposite, Composite, Construction, Object,
+        TextComposite,
     },
     num_bigint::{BigInt, BigUint, Sign},
 };
@@ -163,6 +164,7 @@ fn parse_object(cursor: &mut ReadCursor) -> Result<Object, ParseError> {
             )))
         }
         ObjectType::Text => Ok(Object::Composite(Composite::Text(parse_text(cursor)?))),
+        ObjectType::Bytes => Ok(Object::Composite(Composite::Bytes(parse_bytes(cursor)?))),
         ObjectType::Composite => Ok(Object::Composite(parse_composite(cursor)?)),
         ObjectType::Byte => Ok(Object::Composite(Composite::Byte(parse_byte(cursor)?))),
     }
@@ -248,6 +250,21 @@ fn parse_text(cursor: &mut ReadCursor) -> Result<TextComposite, ParseError> {
 
     // A text composite is never empty (see `TextComposite::new`).
     TextComposite::new(string.into()).ok_or(ParseError::EmptyText)
+}
+
+/// Parses a bytes composite: a LEB128 length in bytes followed by that many raw
+/// bytes.
+fn parse_bytes(cursor: &mut ReadCursor) -> Result<BytesComposite, ParseError> {
+    let length_in_bytes = cursor
+        .read_leb128_u64()
+        .map_err(|_| ParseError::InvalidBytesLength)?;
+
+    let bytes = cursor
+        .read_bytes(u64_to_usize(length_in_bytes))
+        .map_err(|_| ParseError::ContentIsTooShortForBytes)?;
+
+    // A bytes composite is never empty (see `BytesComposite::new`).
+    BytesComposite::new(bytes).ok_or(ParseError::EmptyBytes)
 }
 
 /// Parses a byte composite: a single byte holding the eight bits of the composite.

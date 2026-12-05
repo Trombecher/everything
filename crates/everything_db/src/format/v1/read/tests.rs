@@ -1,6 +1,6 @@
 use everything::{
     knowledge::Properties,
-    model::{Atom, ByteComposite, Composite, Construction, Object},
+    model::{Atom, ByteComposite, BytesComposite, Composite, Construction, Object},
     num_bigint::BigUint,
 };
 use scursor::ReadCursor;
@@ -9,8 +9,8 @@ use super::parse_unsigned_non_zero_integer;
 use crate::format::{
     FileFormatApiContract, ParseError,
     v1::{
-        FileFormatApiV1, OBJECT_TYPE_ATOM, OBJECT_TYPE_BYTE, OBJECT_TYPE_CONSTRUCTION,
-        OBJECT_TYPE_TEXT,
+        FileFormatApiV1, OBJECT_TYPE_ATOM, OBJECT_TYPE_BYTE, OBJECT_TYPE_BYTES,
+        OBJECT_TYPE_CONSTRUCTION, OBJECT_TYPE_TEXT,
     },
 };
 
@@ -248,6 +248,44 @@ fn rejects_truncated_byte() {
         parse_error(&payload),
         ParseError::ContentIsTooShortForObject
     );
+}
+
+#[test]
+fn parses_bytes_lists() {
+    let payload = v1_payload_with_object(&[OBJECT_TYPE_BYTES, 2, 0x2A, 0x00]);
+
+    let knowledge =
+        FileFormatApiV1::read_knowledge(&payload).expect("the payload must be parseable");
+
+    assert_eq!(
+        knowledge.map.get(&Atom(1)),
+        Some(&Properties::from([Object::Composite(Composite::Bytes(
+            BytesComposite::new([0x2A, 0x00]).expect("the bytes are not empty")
+        ))]))
+    );
+}
+
+#[test]
+fn rejects_empty_bytes() {
+    let payload = v1_payload_with_object(&[OBJECT_TYPE_BYTES, 0]);
+
+    assert_eq!(parse_error(&payload), ParseError::EmptyBytes);
+}
+
+#[test]
+fn rejects_truncated_bytes() {
+    // The length claims five bytes, but only one follows.
+    let payload = v1_payload_with_object(&[OBJECT_TYPE_BYTES, 5, 0x2A]);
+
+    assert_eq!(parse_error(&payload), ParseError::ContentIsTooShortForBytes);
+}
+
+#[test]
+fn rejects_invalid_bytes_length() {
+    // A continuation byte without a following byte.
+    let payload = v1_payload_with_object(&[OBJECT_TYPE_BYTES, 0x80]);
+
+    assert_eq!(parse_error(&payload), ParseError::InvalidBytesLength);
 }
 
 #[test]
