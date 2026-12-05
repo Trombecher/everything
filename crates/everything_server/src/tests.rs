@@ -3,9 +3,10 @@ use everything::{
     knowledge::{Knowledge, Properties, Statement},
     model::{Atom, Composite, Construction, Object},
 };
+use everything_db::{PersistentKnowledge, StatementChange};
 
 use super::{
-    pending_statement_changes,
+    pending_statement_changes, recovery_warning,
     routes_v1::validation_response,
     wire::{JsonObject, JsonValidationResponse},
 };
@@ -143,4 +144,57 @@ fn changes_are_deduplicated_and_filtered_by_the_current_properties() {
             object: existing,
         }]
     );
+}
+
+#[test]
+fn the_recovery_warning_reports_the_discarded_tail() {
+    use std::io::Write as _;
+
+    let directory = tempfile::tempdir().expect("the temporary directory is created");
+    let path = directory.path().join("knowledge.everything");
+
+    {
+        let mut knowledge =
+            PersistentKnowledge::load(&path, true).expect("the knowledge base is created");
+        let statement = Statement {
+            atom: Atom(1),
+            object: Object::Atom(Atom(2)),
+        };
+        knowledge
+            .store(std::iter::once(StatementChange::Add(&statement)))
+            .expect("the statement is stored");
+    }
+
+    let garbage = [0x42, 0x17, 0xff, 0x7e];
+    {
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .expect("the knowledge base is opened for appending");
+        file.write_all(&garbage)
+            .expect("the garbage tail is written");
+    }
+
+    let knowledge = PersistentKnowledge::load(&path, false).expect("the knowledge base loads");
+    assert!(
+        knowledge.recovery().is_some(),
+        "the discarded tail is reported"
+    );
+
+    let expected = format!(
+        "discarded {} bytes of uncommitted changes at the end of {}",
+        garbage.len(),
+        path.display()
+    );
+    assert_eq!(recovery_warning(&knowledge), Some(expected));
+}
+
+#[test]
+fn a_clean_load_has_no_recovery_warning() {
+    let directory = tempfile::tempdir().expect("the temporary directory is created");
+    let path = directory.path().join("knowledge.everything");
+
+    let knowledge = PersistentKnowledge::load(&path, true).expect("the knowledge base is created");
+
+    assert_eq!(recovery_warning(&knowledge), None);
 }

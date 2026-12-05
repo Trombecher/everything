@@ -314,6 +314,19 @@ fn statements_of(knowledge: &Knowledge) -> Vec<Statement> {
         .collect()
 }
 
+/// Returns a warning for a knowledge base whose uncommitted tail was discarded
+/// during loading, if any.
+#[must_use]
+pub fn recovery_warning(knowledge: &PersistentKnowledge) -> Option<String> {
+    knowledge.recovery().map(|recovery| {
+        format!(
+            "discarded {} bytes of uncommitted changes at the end of {}",
+            recovery.discarded_bytes,
+            knowledge.path().display()
+        )
+    })
+}
+
 /// Writes the given base knowledge into an empty persistent knowledge base.
 ///
 /// Does nothing if the knowledge base is not empty.

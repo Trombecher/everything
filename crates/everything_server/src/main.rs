@@ -8,7 +8,8 @@ use std::{
 use axum::http::{Method, header};
 use everything_db::PersistentKnowledge;
 use everything_server::{
-    BaseKnowledge, DEFAULT_MAX_BLOB_SIZE, KnowledgeServer, ServerOptions, seed_base_knowledge,
+    BaseKnowledge, DEFAULT_MAX_BLOB_SIZE, KnowledgeServer, ServerOptions, recovery_warning,
+    seed_base_knowledge,
 };
 use tower_http::cors::{Any, CorsLayer};
 
@@ -177,6 +178,10 @@ async fn serve(options: Options) -> Result<(), Box<dyn std::error::Error>> {
     })
     .await
     .map_err(std::io::Error::other)??;
+
+    if let Some(warning) = recovery_warning(&knowledge) {
+        eprintln!("{warning}");
+    }
 
     let server = KnowledgeServer::serve(
         knowledge,
