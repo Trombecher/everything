@@ -1,0 +1,13 @@
+[package]
+name = "everything_blobs"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+blake3 = "1.8.7"
+fallible-iterator = "0.3.0"
+rand = "0.10.2"
+thiserror = "2.0.20"
+
+[dev-dependencies]
+tempfile = "3"
