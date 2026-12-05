@@ -1,15 +1,16 @@
 use std::{
     ffi::OsString,
-    fmt::Write as _,
+    fmt::{self, Write as _},
     fs::{self, DirEntry, File, OpenOptions},
     io::{self, Read, Write},
     path::{self, Path, PathBuf},
+    str::FromStr,
 };
 
 use fallible_iterator::{FallibleIterator, IteratorExt};
 use rand::Rng;
 
-use crate::conversion::{os_str_is_blob_file_name, os_str_is_hash_directory};
+use crate::conversion::{lower_ascii_hex_value, os_str_blob_id, os_str_is_hash_directory};
 
 /// The error returned when removing a blob fails.
 #[derive(Debug, thiserror::Error)]
@@ -29,16 +30,61 @@ pub enum RemoveBlobMode<'a> {
     MoveTo(&'a Path),
 }
 
-#[derive(Copy, Clone, PartialEq, Eq)]
+/// The error returned when parsing a [`BlobId`] from a string fails.
+///
+/// A valid blob id is exactly 64 lowercase hexadecimal characters: `0`–`9` and
+/// `a`–`f`. Anything else — uppercase letters, a different length, prefixes,
+/// or surrounding whitespace — is rejected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("invalid blob id: expected exactly 64 lowercase hexadecimal characters")]
+pub struct InvalidBlobId {
+    _private: (),
+}
+
+impl InvalidBlobId {
+    const fn new() -> Self {
+        Self { _private: () }
+    }
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BlobId(pub [u8; Self::LENGTH]);
 
-impl std::fmt::Debug for BlobId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for BlobId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for byte in self.0 {
             write!(f, "{byte:02x}")?;
         }
 
         Ok(())
+    }
+}
+
+impl fmt::Debug for BlobId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self, f)
+    }
+}
+
+impl FromStr for BlobId {
+    type Err = InvalidBlobId;
+
+    fn from_str(string: &str) -> Result<Self, Self::Err> {
+        let bytes = string.as_bytes();
+
+        if bytes.len() != Self::LENGTH * 2 {
+            return Err(InvalidBlobId::new());
+        }
+
+        let mut id = [0_u8; Self::LENGTH];
+
+        for (index, pair) in bytes.as_chunks::<2>().0.iter().enumerate() {
+            let high = lower_ascii_hex_value(pair[0]).ok_or_else(InvalidBlobId::new)?;
+            let low = lower_ascii_hex_value(pair[1]).ok_or_else(InvalidBlobId::new)?;
+            id[index] = (high << 4) | low;
+        }
+
+        Ok(Self(id))
     }
 }
 
@@ -144,7 +190,7 @@ impl Drop for TemporaryFile {
 /// Iterates over all prefix sub-directories in the given directory path.
 fn prefix_directories(
     path: &Path,
-) -> Result<impl FallibleIterator<Item = (DirEntry, u8), Error = io::Error>, io::Error> {
+) -> Result<impl FallibleIterator<Item = (DirEntry, u8), Error = io::Error> + use<>, io::Error> {
     Ok(fs::read_dir(path)?
         .transpose_into_fallible()
         .filter_map(|child| {
@@ -165,6 +211,38 @@ impl BlobStore {
         Self { root }
     }
 
+    /// Returns an iterator over the ids of all stored blobs.
+    ///
+    /// The iterator walks the same two-level layout as [`Self::blobs_stored`].
+    /// Temporary files (`.tmp`) and files whose names are not 64 lowercase
+    /// hexadecimal characters matching their directory prefixes are skipped.
+    /// The order is unspecified.
+    ///
+    /// # Errors
+    ///
+    /// On IO. The root directory is read eagerly, so a missing store directory
+    /// returns a [`io::ErrorKind::NotFound`] error immediately. Errors while
+    /// descending into sub-directories are yielded by the iterator.
+    pub fn blob_ids(
+        &self,
+    ) -> Result<impl FallibleIterator<Item = BlobId, Error = io::Error>, io::Error> {
+        Ok(self.blob_files()?.map(|(_, id)| Ok(id)))
+    }
+
+    /// Returns the number of bytes occupied by all stored blobs.
+    ///
+    /// Temporary files and files that do not match the blob file name pattern
+    /// are not counted. The sum saturates at [`u64::MAX`].
+    ///
+    /// # Errors
+    ///
+    /// On IO. A missing store directory returns [`io::ErrorKind::NotFound`].
+    pub fn bytes_stored(&self) -> Result<u64, io::Error> {
+        self.blob_files()?.fold(0_u64, |total, (entry, _)| {
+            Ok(total.saturating_add(entry.metadata()?.len()))
+        })
+    }
+
     /// Returns the number of blobs saved.
     ///
     /// Temporary files and files that do not match the blob file name pattern
@@ -172,30 +250,44 @@ impl BlobStore {
     ///
     /// # Errors
     ///
-    /// On IO.
+    /// On IO. A missing store directory returns [`io::ErrorKind::NotFound`].
     pub fn blobs_stored(&self) -> Result<u64, io::Error> {
-        // TODO: parallelize
-        prefix_directories(&self.root)?.fold(0_u64, |count, (child, prefix_byte_1)| {
-            let extra_count = prefix_directories(&child.path())?.fold(
-                0_u64,
-                |count, (child, prefix_byte_2)| {
-                    let extra_count = fs::read_dir(child.path())?
-                        .transpose_into_fallible()
-                        .filter_map(|child| {
-                            Ok((child.file_type()?.is_file()
-                                && child.path().file_name().is_some_and(|name| {
-                                    os_str_is_blob_file_name(name, prefix_byte_1, prefix_byte_2)
-                                }))
-                            .then_some(()))
-                        })
-                        .fold(0_u64, |count, ()| Ok(count.saturating_add(1)))?;
+        self.blob_ids()?
+            .fold(0_u64, |count, _| Ok(count.saturating_add(1)))
+    }
 
-                    Ok(count.saturating_add(extra_count))
-                },
-            )?;
+    /// Iterates over all stored blobs, yielding each directory entry together
+    /// with the id parsed from its file name.
+    ///
+    /// The walk descends the two prefix directory levels below the root and
+    /// skips everything that does not look like a stored blob: `.tmp`, files in
+    /// the root, directories, malformed names and names that do not match their
+    /// directory prefixes.
+    fn blob_files(
+        &self,
+    ) -> Result<impl FallibleIterator<Item = (DirEntry, BlobId), Error = io::Error>, io::Error>
+    {
+        Ok(
+            prefix_directories(&self.root)?.flat_map(|(level_1, prefix_1)| {
+                Ok(
+                    prefix_directories(&level_1.path())?.flat_map(move |(level_2, prefix_2)| {
+                        Ok(fs::read_dir(level_2.path())?
+                            .transpose_into_fallible()
+                            .filter_map(move |entry| {
+                                if !entry.file_type()?.is_file() {
+                                    return Ok(None);
+                                }
 
-            Ok(count.saturating_add(extra_count))
-        })
+                                Ok(entry
+                                    .path()
+                                    .file_name()
+                                    .and_then(|name| os_str_blob_id(name, prefix_1, prefix_2))
+                                    .map(|id| (entry, id)))
+                            }))
+                    }),
+                )
+            }),
+        )
     }
 
     /// Removes a blob from the store by either
@@ -316,6 +408,19 @@ impl BlobStore {
     /// On IO, for example when the blob does not exist.
     pub fn open(&self, id: BlobId) -> Result<File, io::Error> {
         OpenOptions::new().read(true).open(id.path(&self.root))
+    }
+
+    /// Returns the size in bytes of a stored blob.
+    ///
+    /// This is the value to use for an HTTP `Content-Length` header. It does
+    /// not open the blob.
+    ///
+    /// # Errors
+    ///
+    /// On IO, for example [`io::ErrorKind::NotFound`] when the blob does not
+    /// exist.
+    pub fn size_of(&self, id: BlobId) -> Result<u64, io::Error> {
+        Ok(fs::metadata(id.path(&self.root))?.len())
     }
 
     /// Checks whether this store contains a blob (id).

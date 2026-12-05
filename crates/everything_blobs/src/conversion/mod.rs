@@ -1,5 +1,7 @@
 use std::ffi::OsStr;
 
+use crate::store::BlobId;
+
 #[cfg(test)]
 mod tests;
 
@@ -32,10 +34,14 @@ pub fn hex_to_lower_ascii(hex: u8) -> u8 {
     }
 }
 
-pub fn os_str_is_blob_file_name(file_name: &OsStr, prefix_1: u8, prefix_2: u8) -> bool {
-    file_name
-        .to_str()
-        .is_some_and(|file_name| str_is_blob_file_name(file_name, prefix_1, prefix_2))
+pub fn os_str_blob_id(file_name: &OsStr, prefix_1: u8, prefix_2: u8) -> Option<BlobId> {
+    let file_name = file_name.to_str()?;
+
+    if !str_is_blob_file_name(file_name, prefix_1, prefix_2) {
+        return None;
+    }
+
+    file_name.parse().ok()
 }
 
 fn str_is_blob_file_name(file_name: &str, prefix_1: u8, prefix_2: u8) -> bool {

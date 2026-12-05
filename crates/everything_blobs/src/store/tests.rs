@@ -3,12 +3,20 @@ use std::{
     io::{self, Read},
 };
 
+use fallible_iterator::FallibleIterator;
 use tempfile::TempDir;
 
 use super::{BlobId, BlobStore, RemoveBlobMode};
 
 fn store(directory: &TempDir) -> BlobStore {
     BlobStore::new(directory.path().join("blobs"))
+}
+
+fn sorted_ids(store: &BlobStore) -> io::Result<Vec<BlobId>> {
+    let mut ids = store.blob_ids()?.collect::<Vec<_>>()?;
+    ids.sort_unstable();
+
+    Ok(ids)
 }
 
 fn read_blob(store: &BlobStore, id: BlobId) -> io::Result<Vec<u8>> {
@@ -277,6 +285,175 @@ fn contains_and_open_report_missing_blobs() -> io::Result<()> {
         store
             .open(missing)
             .expect_err("the blob does not exist")
+            .kind(),
+        io::ErrorKind::NotFound,
+    );
+
+    Ok(())
+}
+
+#[test]
+fn blob_id_display_and_from_str_round_trip() {
+    for content in [&b"first blob"[..], b"second blob", b"third blob"] {
+        let id = BlobId(*blake3::hash(content).as_bytes());
+        let formatted = id.to_string();
+
+        assert_eq!(formatted.len(), 64);
+        assert!(
+            formatted
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        );
+        assert_eq!(formatted.parse::<BlobId>().expect("the id is valid"), id);
+        assert_eq!(format!("{id:?}"), formatted);
+    }
+
+    assert_eq!(BlobId([0; BlobId::LENGTH]).to_string(), "0".repeat(64));
+}
+
+#[test]
+fn blob_id_from_str_is_strict() {
+    let valid = "0123456789abcdef".repeat(4);
+    assert_eq!(valid.len(), 64);
+    assert!(valid.parse::<BlobId>().is_ok());
+
+    let invalid = [
+        valid.to_uppercase(),
+        valid[..63].to_owned(),
+        format!("{valid}0"),
+        valid.replacen('a', "g", 1),
+        format!(" {valid}"),
+        format!("{valid} "),
+        format!("\n{valid}"),
+        format!("0x{}", &valid[2..]),
+    ];
+
+    for string in invalid {
+        let error = string
+            .parse::<BlobId>()
+            .expect_err("the string is not a valid blob id");
+
+        assert!(
+            error.to_string().contains("invalid blob id"),
+            "unexpected message: {error}"
+        );
+    }
+}
+
+#[test]
+fn blob_ids_lists_exactly_the_stored_blobs() -> io::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let store = store(&directory);
+
+    let mut expected = vec![
+        store.put(&b"alpha"[..])?,
+        store.put(&b"beta"[..])?,
+        store.put(&b"gamma"[..])?,
+    ];
+
+    // A duplicate does not add another id.
+    store.put(&b"alpha"[..])?;
+
+    let temporary_directory = store.root.join(BlobStore::TEMPORARY_PATH);
+    fs::create_dir_all(&temporary_directory)?;
+    fs::write(temporary_directory.join("stale"), b"stale")?;
+    fs::write(store.root.join("README"), b"not a blob")?;
+
+    let blob_directory = expected[0]
+        .path(&store.root)
+        .parent()
+        .expect("the blob path has a parent")
+        .to_path_buf();
+    fs::write(blob_directory.join("not-a-blob"), b"not a blob")?;
+
+    // A valid id whose first character does not match its directory prefix.
+    let mut wrong_prefix = expected[0].to_string();
+    let first = if wrong_prefix.starts_with('0') {
+        "1"
+    } else {
+        "0"
+    };
+    wrong_prefix.replace_range(..1, first);
+    fs::write(blob_directory.join(wrong_prefix), b"wrong prefix")?;
+
+    expected.sort_unstable();
+
+    assert_eq!(sorted_ids(&store)?, expected);
+    assert_eq!(store.blobs_stored()?, 3);
+
+    Ok(())
+}
+
+#[test]
+fn bytes_stored_sums_the_stored_blob_sizes() -> io::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let store = store(&directory);
+
+    store.put(&b"abc"[..])?;
+    store.put(&b"12345"[..])?;
+    store.put(&b"abc"[..])?;
+
+    let temporary_directory = store.root.join(BlobStore::TEMPORARY_PATH);
+    fs::create_dir_all(&temporary_directory)?;
+    fs::write(temporary_directory.join("stale"), vec![0_u8; 100])?;
+    fs::write(store.root.join("README"), vec![0_u8; 100])?;
+
+    assert_eq!(store.bytes_stored()?, 8);
+
+    Ok(())
+}
+
+#[test]
+fn size_of_returns_the_content_length() -> io::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let store = store(&directory);
+    let content: &[u8] = b"0123456789";
+    let id = store.put(content)?;
+
+    assert_eq!(store.size_of(id)?, content.len() as u64);
+
+    let missing = BlobId(*blake3::hash(b"missing").as_bytes());
+    assert_eq!(
+        store
+            .size_of(missing)
+            .expect_err("the blob does not exist")
+            .kind(),
+        io::ErrorKind::NotFound,
+    );
+
+    Ok(())
+}
+
+#[test]
+fn empty_store_yields_no_ids_and_zero_bytes() -> io::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let store = store(&directory);
+    fs::create_dir_all(&store.root)?;
+
+    assert_eq!(store.blob_ids()?.collect::<Vec<_>>()?, Vec::<BlobId>::new());
+    assert_eq!(store.bytes_stored()?, 0);
+    assert_eq!(store.blobs_stored()?, 0);
+
+    Ok(())
+}
+
+#[test]
+fn missing_store_directory_reports_not_found() -> io::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let store = BlobStore::new(directory.path().join("missing"));
+
+    assert_eq!(
+        store
+            .blob_ids()
+            .err()
+            .expect("the store directory does not exist")
+            .kind(),
+        io::ErrorKind::NotFound,
+    );
+    assert_eq!(
+        store
+            .bytes_stored()
+            .expect_err("the store directory does not exist")
             .kind(),
         io::ErrorKind::NotFound,
     );
