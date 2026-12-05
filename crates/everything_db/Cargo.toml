@@ -4,10 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-blake3 = "1.8.7"
+blake3.workspace = true
 memmap2 = "0.9.12"
-thiserror = "2.0.21"
+thiserror.workspace = true
 zerocopy = { version = "0.8.66", features = ["derive"] }
 everything = { path = "../everything" }
-num_enum = "0.7.6"
+num_enum.workspace = true
 scursor = "0.5.1"

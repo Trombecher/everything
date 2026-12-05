@@ -16,10 +16,10 @@ everything_blobs = { path = "../everything_blobs" }
 everything_db = { path = "../everything_db" }
 everything_dsl = { path = "../everything_dsl" }
 everything_wire = { path = "../everything_wire" }
-fallible-iterator = "0.3.0"
-ulid = "3.0.0"
+fallible-iterator.workspace = true
+ulid.workspace = true
 axum = "0.8.9"
-tokio = { version = "1.54.1", features = [
+tokio = { workspace = true, features = [
     "fs",
     "io-util",
     "net",
@@ -30,11 +30,11 @@ tokio = { version = "1.54.1", features = [
 ] }
 tokio-stream = "0.1.17"
 tokio-util = { version = "0.7", features = ["io"] }
-tower-http = { version = "0.7.1", features = ["cors"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+tower-http.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 
 [dev-dependencies]
-blake3 = "1.8.7"
-tempfile = "3"
-reqwest = { version = "0.13", default-features = false, features = ["json"] }
+blake3.workspace = true
+tempfile.workspace = true
+reqwest.workspace = true

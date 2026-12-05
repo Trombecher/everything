@@ -9,7 +9,7 @@ name = "everything_wire"
 [dependencies]
 everything = { path = "../everything" }
 everything_blobs = { path = "../everything_blobs" }
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
-serde_json = "1"
+serde_json.workspace = true

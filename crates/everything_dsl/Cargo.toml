@@ -5,4 +5,4 @@ edition = "2024"
 
 [dependencies]
 everything = { path = "../everything" }
-thiserror = "2.0.21"
+thiserror.workspace = true
