@@ -10,7 +10,7 @@ Instead of starting from tables, rows, and a fixed schema, Everything starts fro
 - **Knowledge is a set of statements.** A statement `a is p` says that atom `a` has property `p`. Only atoms can be subjects; composites derive their meaning from their members rather than from knowledge-level statements.
 - **Computation is knowledge-relative.** Expressions, functions, and data share one object representation. Evaluation is pure, close to lambda calculus, and may consult the knowledge for atom properties, queries, and atom-defined functions.
 - **Validation is part of the model.** A knowledge can declare property constructors and non-constructed properties together with constraints. Validation checks that the knowledge is consistent with its own declarations, rather than imposing a fixed schema.
-- **Persistence is a first-class format.** A knowledge base lives in a single versioned file with an append-only change log and compaction.
+- **Persistence is a first-class format.** A knowledge base lives in a single versioned file with an append-only change log, commit records, and compaction. A crash leaves at most an uncommitted tail that is discarded on load, and a successful store is synced to disk before it returns.
 
 ## A small taste
 

@@ -27,8 +27,11 @@ The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**,
 **MAY**, and **OPTIONAL** are to be interpreted as described in RFC 2119.
 
 A *decoder* reads a file. An *encoder* (or *writer*) produces one. Where this
-document says something is *invalid*, a decoder MUST report an error rather than
-recover.
+document says something is *invalid*, a decoder MUST report an error and MUST
+NOT silently accept it. A decoder MAY offer a **recovering mode** that discards
+an uncommitted or corrupt tail of the change log as described in
+[§12](#12-decoding-requirements); a decoder that does not recover (a **strict
+decoder**) MUST reject such a tail.
 
 ## 2. Terminology
 
@@ -42,6 +45,13 @@ recover.
   last full write.
 - **Change log**: the section of the file that contains statements to add to or
   remove from the base, in order.
+- **Alignment unit**: 4096 bytes, measured from the start of the file.
+- **Commit record**: the byte `0x03` followed by the BLAKE3-256 hash of the
+  change records it covers. A commit record is 33 bytes long.
+- **Batch**: a sequence of change records followed by one commit record. A
+  batch is followed by padding before the next batch may start.
+- **Padding**: zero bytes from the end of a commit record up to the next file
+  offset that is a multiple of 4096.
 - **Tag**: the leading `u8` of an encoded object that selects its encoding.
 - **Canonical encoding**: the unique encoding of a value that satisfies
   [§11](#11-canonical-encoding).
@@ -77,8 +87,13 @@ zero atom with id `2148623498527692884679683682469014909` (see [§9.3](#93-the-z
 ```
 
 `L` is the value of the base length field. A file MUST be at least 64 bytes
-long; a file with an empty knowledge base and an empty change log is exactly
-64 bytes. Any bytes after the last complete change record are invalid.
+long. The change log starts immediately after the base, at offset `64 + L`.
+After a full write the change log consists of the commit record for an empty
+batch followed by zero padding up to the next multiple of 4096 bytes, so a
+file with an empty knowledge base is exactly 4096 bytes. A file written by an
+earlier revision of this specification may still end right after the base and
+be as short as 64 bytes, or may contain change records directly after the base;
+see [§7](#7-change-log).
 
 The magic bytes occupy 28 bytes: the first 16 are the little-endian encoding of
 the `u128` value `2167892790992798108174164308701667773`, and the last 12 are
@@ -137,24 +152,57 @@ Rules:
 ## 7. Change log
 
 The change log is a sequence of change records that are applied, in order, to
-the knowledge base read from the base.
+the knowledge base read from the base. It begins immediately after the base.
 
 ```text
-change_log := change*
-change     := 0x01 statement   ; add
-            | 0x02 statement   ; remove
-statement  := atom:u128 object
+change_log     := change* commit_record? padding (batch padding)*
+batch          := change* commit_record
+change         := 0x01 statement   ; add
+                | 0x02 statement   ; remove
+statement      := atom:u128 object
+commit_record  := 0x03 blake3_256[32]
+padding        := 0x00*   ; up to the next file offset that is a multiple of 4096
 ```
+
+A **commit record** is the byte `0x03` followed by the BLAKE3-256 hash of the
+change records it covers. A **batch** is zero or more change records followed
+by one commit record. Each batch is followed by zero padding up to the next
+multiple of 4096 bytes, which is where the next batch may start. Within a
+batch, change records are committed only when a valid commit record follows
+them; the stored hash MUST equal the hash of exactly the records in the batch.
 
 Applying a change record `add s` inserts the statement `s`. Applying
 `remove s` deletes it. Inserting a statement that is already present and
 removing a statement that is not present are no-ops. When the last value of an
 atom is removed, the atom no longer occurs in the knowledge base.
 
-The change log is append-only: encoders add records to the end of an existing
-file and MUST NOT modify the header or the base. There are no commit markers,
-checksums, or length prefixes; the change log extends to the end of the file,
-and a partial trailing record is invalid (see [§15](#15-robustness)).
+The change log has three forms:
+
+- **After a full write.** The base is followed by the commit record of an
+  empty batch and the zero padding up to the next multiple of 4096 bytes. The
+  hash of an empty batch is the BLAKE3-256 hash of empty input.
+- **A legacy log.** A file written by an earlier revision of this
+  specification may have change records directly after the base and no commit
+  record. Those complete records are committed. Reading stops at the first
+  incomplete or invalid record, at a commit record, or at the end of the file.
+  A file that ends right after the base has an empty legacy log.
+- **Batches.** After a full write, or after the first append to a legacy log,
+  the change log is a sequence of batches. Each batch starts on a file offset
+  that is a multiple of 4096. Its change records are followed by its commit
+  record and then zero padding up to the next multiple of 4096, which is where
+  the next batch may start.
+
+The first append to a legacy log first writes an **adoption commit record**
+covering the legacy records, then padding, then the new batch. A file that
+ends right after the base therefore gets an adoption commit for an empty legacy
+log. This makes the log unambiguously batch-oriented from the first append on.
+
+The change log is append-only: encoders append a whole batch to the end of an
+existing committed file, preceded by an adoption commit record when the
+existing log is legacy, and MUST NOT modify the header, the base, or earlier
+committed batches. Bytes after the last valid commit record, or after the
+complete records of a legacy log that has no commit record, are uncommitted;
+see [§12](#12-decoding-requirements) and [§15](#15-robustness).
 
 ## 8. Object encoding
 
@@ -378,8 +426,9 @@ MUST produce canonical encodings except where §11.3 explicitly allows a choice.
    minimal and at least 1.
 8. Every character uses the shortest tag that holds its code point.
 9. Every text set is non-empty and encoded as a byte length plus valid UTF-8.
-10. The change log contains only complete records; a full write produces an
-    empty change log.
+10. The change log contains only complete records and committed batches. A
+    full write produces an empty change log: the commit record for an empty
+    batch followed by zero padding.
 
 ### 11.2. Semantics are order-independent
 
@@ -403,20 +452,37 @@ byte-for-byte across independent implementations to decide semantic equality.
 
 A decoder MUST accept every canonical encoding.
 
-A decoder MUST reject:
+The header, the payload header, and the base are parsed strictly; an error
+there is fatal for every decoder. A decoder MUST reject:
 
 - a file shorter than 64 bytes;
 - incorrect magic bytes or a version other than 1;
 - a base length that exceeds the available bytes, or a base that is not an
   exact sequence of entries;
-- an unknown or unassigned object tag;
-- a truncated object, statement, or change record;
-- an invalid UTF-8 text set, or an empty text set;
+- an unknown or unassigned object tag in the base;
+- a truncated atom id or object in the base;
+- an invalid UTF-8 text set, or an empty text set, in the base;
 - an integer magnitude of zero or a length of zero;
 - a code point that is not a Unicode scalar value;
-- a knowledge base with more than one non-empty base entry for the same atom;
-- any change record whose kind byte is neither `0x01` nor `0x02`;
-- trailing bytes that do not form a complete change record.
+- a knowledge base with more than one non-empty base entry for the same atom.
+
+The change log is read as a legacy log, an optional adoption commit record, and
+then aligned batches (§7). In a legacy log, the complete records before the
+first commit record or the end of the file are committed. In a batch, a change
+record contributes to the knowledge base only if a valid commit record follows
+it and the stored hash matches.
+
+A **strict decoder** MUST reject a change log that contains an incomplete or
+undecodable change record, a change record whose kind byte is neither `0x01`
+nor `0x02`, a truncated commit record, a commit record whose hash does not
+match, change records that are not followed by a commit record, or a non-zero
+byte inside the padding.
+
+A **recovering decoder** MUST NOT apply changes that a missing, truncated, or
+mismatching commit record leaves uncommitted. It MUST treat the uncommitted
+tail as discarded, return the knowledge from the last committed change, and
+report the discarded file range. Padding may be cut short by the end of the
+file; this is not an error and loses no committed data.
 
 A decoder MAY additionally accept the following non-canonical encodings, in
 which case it MUST interpret them as the canonical value:
@@ -459,17 +525,32 @@ This table is informative; the exact error names are not part of the format.
 | invalid LEB128 integer length | `InvalidIntegerLength` |
 | truncated integer magnitude | `ContentTooShortForInteger` |
 | zero integer magnitude | `InvalidIntegerEncodingFound0` |
+| truncated commit record | `TruncatedCommitRecord` |
+| commit record does not match its change records | `CommitRecordMismatch` |
+| change records not followed by a commit record | `ChangesNotFollowedByCommitRecord` |
+| non-zero byte inside padding | `NonZeroByteInPadding` |
 
 ## 14. File lifecycle
 
 The format is designed for append-only updates:
 
-- A **full write** produces a header, a base containing the whole knowledge
-  base, and an empty change log.
-- An **incremental update** appends change records to the end of the file. The
-  header, the base, and earlier change records are never modified.
+- A **full write** produces a header, a payload header, a base containing the
+  whole knowledge base, and an empty change log: the commit record for an
+  empty batch followed by zero padding to the next multiple of 4096 bytes. A
+  full write always ends on an alignment boundary; an empty knowledge base is
+  4096 bytes.
+- An **incremental update** appends exactly one batch — change records, their
+  commit record, and padding — at a file offset that is a multiple of 4096.
+  The header, the base, and earlier committed batches are never modified.
+  Before the first batch of a file whose change log is not yet batched, the
+  writer also appends an adoption commit record covering the legacy records
+  (§7).
 - **Compaction** rewrites the whole file from the current knowledge base,
-  producing a fresh base and an empty change log.
+  producing a fresh base, an empty change log, and the closing padding.
+
+A file written by an earlier revision may end right after the base (64 bytes)
+or contain a legacy change log. Both are read as described in §7, and the next
+incremental update upgrades them with an adoption commit record.
 
 The reference implementation compacts by writing `<path>.compacting` and
 renaming it over the database file. The format itself does not prescribe how a
@@ -477,10 +558,44 @@ file is created, replaced, or synchronized; see §15.
 
 ## 15. Robustness
 
-- There are no checksums or signatures. Corruption is only detected when it
-  breaks the structure; a corrupted magnitude or atom id that remains
-  well-formed is silently accepted. Applications that need integrity guarantees
+- **The change log is checksummed; the base is not.** Each commit record is
+  the BLAKE3-256 hash of the change records it covers. A torn or otherwise
+  damaged batch fails the check and is not applied. The base has no
+  checksum: a corrupted magnitude or atom id that remains well-formed is
+  silently accepted. Applications that need integrity guarantees for the base
   must add them outside this format.
+- **Tail recovery.** A crash or a failed write can leave an incomplete batch,
+  a truncated commit record, or a non-zero byte inside padding. After the last
+  valid commit record such a tail is uncommitted; in a legacy log, only the
+  complete records are committed. A recovering decoder discards the
+  uncommitted tail, returns the knowledge from the last committed change, and
+  reports the discarded range; a strict decoder rejects the file. The header,
+  the payload header, and the base are never recovered: an error there is
+  fatal.
+- **Alignment.** Batches start at multiples of 4096 bytes measured from the
+  start of the file. A full write pads the file to a boundary, and every
+  incremental update appends a whole padded batch. An append therefore begins
+  at a page boundary and, except for the first append to a file that already
+  ends mid-page (for example a legacy file), does not rewrite a page that holds
+  committed data. Padding may be cut short by the end of the file without
+  losing committed data.
+- **Durability.** The format does not require a particular write or sync
+  strategy. Writers SHOULD make a batch durable before acknowledging it. The
+  reference implementation writes a whole batch and calls `sync_data` before
+  `store` returns, so a successful store survives power loss, subject to the
+  storage device honouring flushes. A failed store leaves the previous
+  committed knowledge intact; its partial batch lies beyond the committed
+  change log and is ignored and overwritten by the next store.
+- **Concurrency.** The format has no in-file locking. A file MUST NOT be
+  modified concurrently with a read or another write, except that a reader may
+  work on a snapshot. The reference implementation takes an exclusive advisory
+  lock on the database file for the lifetime of the handle, so a second process
+  or handle on the same file fails to open it. This is an implementation
+  choice, not a format requirement.
+- **Residual risks.** The first append to an existing legacy file that ends
+  mid-page writes into the page that holds the end of the older data. This
+  happens once per such file. A drive that damages blocks it was not writing,
+  or bit rot in the base, is not detected.
 - Object encoding is recursive. An implementation MUST NOT fail by exhausting
   the stack on a syntactically valid file: it must either handle arbitrary
   nesting or reject excessively deep nesting with a parse error. Implementations
@@ -488,12 +603,6 @@ file is created, replaced, or synchronized; see §15.
 - Lengths and counts are bounded only by `u64` and by the file size.
   Implementations MUST report values that do not fit their address space as
   errors rather than truncating them.
-- A partially appended change record makes the file unreadable by a strict
-  decoder. Writers should encode a whole update before appending it and should
-  ensure that the update reaches stable storage before relying on it.
-- The format has no locking or concurrency control. A file MUST NOT be modified
-  concurrently with a read or another write, except that a reader may work on a
-  snapshot. The reference implementation assumes a single writer.
 
 ## 16. Versioning and extension
 
@@ -513,7 +622,7 @@ A conforming decoder:
 
 1. reads the header and payload header of §4 and §5;
 2. reads the base into a map from atoms to sets of objects;
-3. applies every change record in order;
+3. applies every committed change record in order (§7, §12);
 4. accepts every canonical encoding and everything permitted by §12;
 5. rejects everything required to be rejected by §12.
 
@@ -521,7 +630,7 @@ A conforming encoder:
 
 1. emits the header of §4 exactly;
 2. emits a canonical base (§11);
-3. emits change records only in the form of §7;
+3. emits change records and commit records only in the form of §7;
 4. uses tags and payloads only as defined in §8 and §9.
 
 The test vectors in [Appendix B](#appendix-b-test-vectors) are suitable for
@@ -532,20 +641,31 @@ corresponding vector.
 ## Appendix A. Quick reference
 
 ```text
-file       := magic[28] version:u32le base_length:u64le reserved[24]
-              base[base_length] change_log
-magic      := BDE1A67DBBF6CF622DB792E95D85A10145564552595448494E474B42
-version    := 1
-base       := entry*
-entry      := atom:u128le values
-values     := leb128-u64 object{count}
-change_log := change*
-change     := 0x01 statement | 0x02 statement
-statement  := atom:u128le object
-object     := tag:u8 payload
-atom       := u128le
-leb128-u64 := 1..=10 bytes, least significant group first, 0x80 = continuation
+file          := magic[28] version:u32le base_length:u64le reserved[24]
+                 base[base_length] change_log
+magic         := BDE1A67DBBF6CF622DB792E95D85A10145564552595448494E474B42
+version       := 1
+base          := entry*
+entry         := atom:u128le values
+values        := leb128-u64 object{count}
+change_log    := change* commit_record? padding (batch padding)*
+batch         := change* commit_record
+change        := 0x01 statement | 0x02 statement
+commit_record := 0x03 blake3_256[32]
+padding       := 0x00*   ; up to the next file offset that is a multiple of 4096
+statement     := atom:u128le object
+object        := tag:u8 payload
+atom          := u128le
+leb128-u64    := 1..=10 bytes, least significant group first, 0x80 = continuation
+blake3_256    := 32 bytes, the BLAKE3 hash of the change records a commit record covers
 ```
+
+In `change_log`, the leading `change*` is the legacy log. Zero change records
+followed by a commit record is a full write, whose commit record covers an
+empty batch. One or more change records are a legacy log, and a following
+commit record is its adoption commit. A file may also end directly after the
+legacy changes without a commit record; its complete records are then the
+committed change log.
 
 | Tag | Payload |
 |---:|---|
@@ -569,18 +689,25 @@ leb128-u64 := 1..=10 bytes, least significant group first, 0x80 = continuation
 Every vector below shows only the **base** region, i.e. the bytes that start at
 file offset 64. Prefix each one with the 32-byte file header of §4 and the
 32-byte payload header of §5, setting the base length field to the length given
-in the third column. All vectors have an empty change log unless stated
-otherwise.
+in the third column. Unless stated otherwise, a complete file for a vector ends
+with the commit record for an empty change log and the padding of §7.
 
-The empty knowledge base is the single vector with an empty base. For
-reference, the complete empty file (64 bytes) is:
+The empty knowledge base is the single vector with an empty base. A full write
+of it is 4096 bytes. Its first 97 bytes are:
 
 ```text
 00000000  BD E1 A6 7D BB F6 CF 62 2D B7 92 E9 5D 85 A1 01
 00000010  45 56 45 52 59 54 48 49 4E 47 4B 42 01 00 00 00
 00000020  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 00000030  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00000040  03 AF 13 49 B9 F5 F9 A1 A6 A0 40 4D EA 36 DC C9
+00000050  49 9B CB 25 C9 AD C1 12 B7 CC 9A 93 CA E4 1F 32
+00000060  62
 ```
+
+The remaining bytes, offsets 97 through 4095, are zero. `03` is the commit
+record kind; the 32 bytes that follow are the BLAKE3-256 hash of empty input,
+`AF1349B9F5F9A1A6A0404DEA36DCC9499BCB25C9ADC112B7CC9A93CAE41F3262`.
 
 | Knowledge | Base bytes | Length |
 |---|---|---:|
@@ -613,22 +740,37 @@ Notes on individual vectors:
 
 ### B.1. A change log
 
-Starting from a database whose base is `@1 is @2` (34 bytes), appending
-
-```text
-@3 is @4          (add)
-@1 is @2          (remove)
-```
-
-produces the change log
+Start from a full write whose base is `@1 is @2` (34 bytes). The full write is
+4096 bytes; the commit record for its empty batch starts at file offset 98,
+that is `64 + 34`. Append this batch at file offset 4096. Its change records
+(68 bytes, at offsets 4096 to 4164) are:
 
 ```text
 01 03000000000000000000000000000000 01 04000000000000000000000000000000
 02 01000000000000000000000000000000 01 02000000000000000000000000000000
 ```
 
-for a total file size of `64 + 34 + 34 + 34 = 166` bytes. After applying the
-log, the knowledge base contains only `@3 is @4`.
+The commit record at offsets 4164 to 4197 is:
+
+```text
+03 2762ED2CB3CF507548D57B71C636C32C54C5FA8CEC6B237EFAC95524643BD971
+```
+
+Its 32 hash bytes are the BLAKE3-256 hash of the 68 record bytes. Zero padding
+then fills the rest of the file to 8192 bytes. After applying the log, the
+knowledge base contains only `@3 is @4`.
+
+For convenience, the batch's 68 record bytes in compact form are:
+
+```text
+0103000000000000000000000000000000010400000000000000000000000000000002010000000000000000000000000000000102000000000000000000000000000000
+```
+
+and the commit record is:
+
+```text
+032762ED2CB3CF507548D57B71C636C32C54C5FA8CEC6B237EFAC95524643BD971
+```
 
 ### B.2. A non-canonical encoding
 
@@ -677,9 +819,11 @@ Known deviations of the reference implementation from this document:
    `target_pointer_width = "64"`, so the crate does not build for 32-bit
    targets. The format does not require 32-bit support, but an implementation
    that targets them must check length conversions itself.
-4. **Change-log partial writes.** The database layer encodes a whole update
-   before appending it, but a crash during the append can still leave a partial
-   trailing record. This is permitted by §15 but makes the file unreadable.
+
+The reference implementation holds an exclusive advisory lock on the database
+file for the lifetime of the handle, and it syncs a stored batch before
+returning. Both are implementation choices, not format requirements: the format
+neither mandates nor forbids a particular locking or syncing strategy (§15).
 
 The following behaviours are conforming under §12 and are therefore not
 deviations: non-minimal LEB128 encodings, padded integer magnitudes, wider
@@ -692,3 +836,4 @@ empty base entries, ignored reserved bytes, and any ordering choice.
 |---|---|
 | 2026-11-03 | Initial draft of version 1. |
 | 2026-11-26 | Removed the binary data variant; tag 9 is unassigned. |
+| 2026-12-05 | Amended the change log with commit-recorded, 4096-byte-aligned batches, tail recovery, and an advisory lock in the reference implementation. |

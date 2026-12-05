@@ -52,6 +52,8 @@ format     ?format=dsl   Agent Text Format
   unwrap them before an agent reads them.
 - The text is UTF-8 and uses `⟨`, `⟩`, `··`, and `|->`; these have no ASCII
   alternatives.
+- The server locks the knowledge base file it serves. A second server on the
+  same file fails with a lock error; use another file path instead.
 
 The DSL always knows the built-in atom names, so `--base-with-names` is not
 needed to write them. The flag selects the optional named base profile: it
