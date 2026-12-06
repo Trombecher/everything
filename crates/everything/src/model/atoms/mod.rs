@@ -340,13 +340,16 @@ impl Atom {
         /// Set membership.
         CONTAINS = "contains" = 2170709517673194230291133647353683043;
 
-        /// The property constructor that refers to a blob.
+        /// The property constructor for a canonical blob reference.
         ///
-        /// The value is the BLAKE3-256 id of a blob stored beside the knowledge
-        /// base file, represented as a list of the 32 id bytes in hash order.
-        /// Blob ids are not atoms and never appear in `evaluate` or `valuesOf`;
-        /// this atom is how a statement refers to one.
-        BLOB = "blob" = 2171839762326955086048896291912425936;
+        /// The value is a canonical list of exactly 32 bytes: the BLAKE3-256
+        /// id of a blob stored beside the knowledge base file, in hash order.
+        /// A `blob_reference` object is the reference itself: a composite with
+        /// exactly one `blob_reference` property whose value is that list.
+        /// Host objects stay open and associate with a blob through ordinary
+        /// properties whose values are these reference objects. Blob ids are
+        /// not atoms and never appear in `evaluate` or `valuesOf`.
+        BLOB_REFERENCE = "blob_reference" = 2171839762326955086048896291912425936;
 
         /// Numerator in a fraction.
         NUMERATOR = "numerator" = 2170709897728466098635434080350968542;

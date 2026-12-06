@@ -28,24 +28,56 @@ fn accepts_only_nodes() -> Object {
     RawNode::function(RawNode::function(RawNode::is_node(RawNode::parameter(0)))).into_object()
 }
 
-/// Returns a constraint that accepts every subject and requires the value to
-/// be a blob id: a list of exactly 32 bytes.
-fn accepts_only_blob_ids() -> Object {
+/// Returns the constraint for a canonical blob reference.
+///
+/// A blob reference is a composite with exactly one property: a
+/// `blob_reference` construction whose value is a canonical list of the 32
+/// bytes of the BLAKE3-256 blob id. Because the reference may only have one
+/// property, the `blob_reference` property is unique. Host objects stay open
+/// and associate with a blob through ordinary properties whose values are
+/// these reference objects.
+fn blob_reference_constraint() -> Object {
     // node_function ·· ⟨node_function ·· ⟨
     //     and(
-    //         is_bytes(node_parameter 0),
-    //         equal(list_length(node_parameter 0), node_literal 32)
+    //         and(
+    //             is_composite(node_parameter 1),
+    //             equal(
+    //                 set_count(properties_of(node_parameter 1)),
+    //                 node_literal 1
+    //             )
+    //         ),
+    //         and(
+    //             is_canonical_list(node_parameter 0),
+    //             and(
+    //                 is_bytes(node_parameter 0),
+    //                 equal(list_length(node_parameter 0), node_literal 32)
+    //             )
+    //         )
     //     )
     // ⟩⟩
-    let value_is_blob_id = RawNode::and(
-        RawNode::is_bytes(RawNode::parameter(0)),
+    let subject_is_canonical_reference_object = RawNode::and(
+        RawNode::is_composite(RawNode::parameter(1)),
         RawNode::equal(
-            RawNode::list_length(RawNode::parameter(0)),
-            RawNode::literal(BigInt::from(32)),
+            RawNode::set_count(RawNode::properties_of(RawNode::parameter(1))),
+            RawNode::literal(BigInt::ONE),
+        ),
+    );
+    let value_is_canonical_blob_id = RawNode::and(
+        RawNode::is_canonical_list(RawNode::parameter(0)),
+        RawNode::and(
+            RawNode::is_bytes(RawNode::parameter(0)),
+            RawNode::equal(
+                RawNode::list_length(RawNode::parameter(0)),
+                RawNode::literal(BigInt::from(32)),
+            ),
         ),
     );
 
-    RawNode::function(RawNode::function(value_is_blob_id)).into_object()
+    RawNode::function(RawNode::function(RawNode::and(
+        subject_is_canonical_reference_object,
+        value_is_canonical_blob_id,
+    )))
+    .into_object()
 }
 
 /// Returns a constraint that accepts every subject and requires the value to
@@ -245,10 +277,10 @@ pub static BASE: LazyLock<Knowledge> = LazyLock::new(|| {
     // occur on any subject, but its value must be an atom.
     declare_property_constructor(&mut base, Atom::FUNCTION_ORIGIN, accepts_only_atoms());
 
-    // A blob reference may occur on any subject. Its value is the BLAKE3-256 id
-    // of a blob, represented as a list of the 32 id bytes. The constraint only
-    // checks the shape; the id bytes are interpreted when they are used.
-    declare_property_constructor(&mut base, Atom::BLOB, accepts_only_blob_ids());
+    // A blob reference object is a composite with exactly one property. Its
+    // `blob_reference` property holds the canonical list of the 32 BLAKE3-256
+    // id bytes. The id bytes are interpreted when they are used.
+    declare_property_constructor(&mut base, Atom::BLOB_REFERENCE, blob_reference_constraint());
 
     // Integers have a non-negative successor value and a non-positive
     // predecessor value.

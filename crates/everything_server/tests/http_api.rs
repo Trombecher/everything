@@ -238,11 +238,15 @@ fn object_json(object: &Object) -> Value {
     }
 }
 
-/// Builds the object `blob ·· [<32 id bytes>]`.
+/// Builds the `blob_reference ·· [<32 id bytes>]` property construction.
 fn blob_reference(id: &str) -> Object {
     let id = id.parse::<BlobId>().expect("the test uses a valid blob id");
 
-    Construction::new(Atom::BLOB.into(), Composite::from(id.0.as_slice()).into()).into()
+    Construction::new(
+        Atom::BLOB_REFERENCE.into(),
+        Composite::from(id.0.as_slice()).into(),
+    )
+    .into()
 }
 
 /// A statement object that refers to a blob from inside a composite.
@@ -1103,8 +1107,8 @@ async fn garbage_collection_keeps_a_nested_reference() {
     let content = b"nested blob";
     let id = blake3::hash(content).to_hex().to_string();
 
-    // The `blob` reference sits inside a composite, which itself sits inside a
-    // `contains` construction.
+    // The `blob_reference` property sits inside a composite, which itself sits
+    // inside a `contains` construction.
     let nested: Object = Construction::new(
         Atom::CONTAINS.into(),
         Composite::from([blob_reference(&id)]).into(),

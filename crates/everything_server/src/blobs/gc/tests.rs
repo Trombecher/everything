@@ -14,7 +14,7 @@ use everything_wire::JsonBlobId;
 use super::{BLOB_GARBAGE_GRACE_PERIOD, collect_garbage_blocking, marked_blob_ids};
 
 fn blob_reference_bytes(id: &[u8]) -> Object {
-    Construction::new(Atom::BLOB.into(), Composite::from(id).into()).into()
+    Construction::new(Atom::BLOB_REFERENCE.into(), Composite::from(id).into()).into()
 }
 
 fn blob_reference(id: &str) -> Object {
@@ -75,16 +75,20 @@ fn ignores_malformed_references() {
     let knowledge = knowledge_with(
         Composite::from([
             // The value is text, not a list of bytes.
-            Construction::new(Atom::BLOB.into(), Composite::from(text_id.as_str()).into()).into(),
+            Construction::new(
+                Atom::BLOB_REFERENCE.into(),
+                Composite::from(text_id.as_str()).into(),
+            )
+            .into(),
             // The byte list has the wrong length.
             blob_reference_bytes(&short),
             blob_reference_bytes(&long),
             // The list has 32 elements, but they are not bytes.
-            Construction::new(Atom::BLOB.into(), non_bytes).into(),
-            // A `blob` construction whose value is not a list.
-            Construction::new(Atom::BLOB.into(), Object::Atom(Atom(2))).into(),
-            // The atom `blob` alone is not a reference.
-            Atom::BLOB.into(),
+            Construction::new(Atom::BLOB_REFERENCE.into(), non_bytes).into(),
+            // A `blob_reference` construction whose value is not a list.
+            Construction::new(Atom::BLOB_REFERENCE.into(), Object::Atom(Atom(2))).into(),
+            // The atom `blob_reference` alone is not a reference.
+            Atom::BLOB_REFERENCE.into(),
         ])
         .into(),
     );
@@ -101,7 +105,7 @@ fn marks_an_open_list_reference() {
     let open: Object = Composite::from(id.as_slice())
         .add_object(Atom::TRUE.into())
         .into();
-    let reference = Construction::new(Atom::BLOB.into(), open).into();
+    let reference = Construction::new(Atom::BLOB_REFERENCE.into(), open).into();
 
     let marked = marked_blob_ids(&knowledge_with(reference));
 

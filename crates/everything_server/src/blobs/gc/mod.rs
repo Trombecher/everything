@@ -149,10 +149,10 @@ fn collect_garbage_blocking(
 
 /// Returns every blob id reachable from a statement object.
 ///
-/// A reference is a construction whose constructor is [`Atom::BLOB`] and whose
-/// value is a list of exactly 32 bytes. The list is parsed strictly; malformed
-/// values are ignored. References may be nested anywhere inside constructions
-/// and composites.
+/// A reference is a construction whose constructor is
+/// [`Atom::BLOB_REFERENCE`] and whose value is a list of exactly 32 bytes. The
+/// list is parsed strictly; malformed values are ignored. References may be
+/// nested anywhere inside constructions and composites.
 fn marked_blob_ids(knowledge: &Knowledge) -> BTreeSet<BlobId> {
     let mut marked = BTreeSet::new();
 
@@ -170,7 +170,7 @@ fn mark_object(object: &Object, knowledge: &Knowledge, marked: &mut BTreeSet<Blo
     match object {
         Object::Atom(_) => {}
         Object::Construction(construction) => {
-            if let Object::Atom(Atom::BLOB) = construction.constructor.as_ref()
+            if let Object::Atom(Atom::BLOB_REFERENCE) = construction.constructor.as_ref()
                 && let Some(id) = blob_id_from_value(&construction.value, knowledge)
             {
                 marked.insert(id);

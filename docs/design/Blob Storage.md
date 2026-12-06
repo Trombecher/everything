@@ -51,10 +51,11 @@ reports candidates without deleting them. `{"dryRun": false}` applies the
 collection.
 
 The server marks every blob id reachable from a statement. A reference is a
-construction `blob ·· [x01, x23, …, xef]` anywhere inside an object, including
-inside other constructions and composites. The value is a list of the 32 id
-bytes. The list is parsed strictly; malformed values are ignored. The sweep then
-considers every stored id that is not marked.
+composite with exactly one `blob_reference ·· [x01, x23, …, xef]` property
+anywhere inside an object, including inside other constructions and composites.
+The value is a canonical list of the 32 id bytes. The list is parsed strictly;
+malformed values are ignored. The sweep then considers every stored id that is
+not marked.
 
 Fresh uploads are protected by a **one-hour grace period**
 (`BLOB_GARBAGE_GRACE_PERIOD`). Uploading a blob and storing the statement that
@@ -69,10 +70,10 @@ file.
 
 ## Resolved Decisions
 
-- **How a statement refers to a blob.** References use the built-in atom
-  `blob ·· [x01, x23, …, xef]`, where the value is the list of the 32
-  BLAKE3-256 id bytes in hash order. The atom and its base constraint are
-  implemented.
+- **How a statement refers to a blob.** References use the canonical
+  `blob_reference ·· [x01, x23, …, xef]` property, where the value is the
+  canonical list of the 32 BLAKE3-256 id bytes in hash order. The atom and its
+  base constraint are implemented.
 - **Where trashing lives.** In the Explorer, which can move a blob's path to the
   desktop trash itself. The storage crate has no trash dependency and works on a
   headless server.

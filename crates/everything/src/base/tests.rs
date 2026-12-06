@@ -208,40 +208,102 @@ fn function_origin_requires_an_atom_value() {
 }
 
 #[test]
-fn blob_accepts_only_32_byte_lists() {
+fn blob_references_require_canonical_32_byte_lists() {
     let id = [0x5A_u8; 32];
 
-    assert!(property_value_is_valid(
-        Atom::BLOB,
-        Composite::from(id.as_slice()).into()
-    ));
+    assert!(BASE.object_is_valid(&blob_reference_object(&id)).is_ok());
 
     for value in [
-        // A byte list of the wrong length.
-        Composite::from(&[0_u8; 31][..]).into(),
-        Composite::from(&[0_u8; 33][..]).into(),
+        // An open byte list is not canonical.
+        Composite::from(id.as_slice())
+            .add_object(Atom::TRUE.into())
+            .into(),
         // Text, including the old 64-character hexadecimal representation.
         Composite::from("0123456789abcdef".repeat(4).as_str()).into(),
         Composite::from("a".repeat(32).as_str()).into(),
+        // A byte list of the wrong length.
+        Composite::from(&[0_u8; 31][..]).into(),
+        Composite::from(&[0_u8; 33][..]).into(),
         Composite::empty().into(),
         integer(1),
         Atom::TRUE.into(),
         Construction::new(Atom::ATOM.into(), Atom(3011).into()).into(),
     ] {
-        assert!(!property_value_is_valid(Atom::BLOB, value));
+        let reference: Object = Composite::from([blob_reference_property(value)]).into();
+
+        assert!(BASE.object_is_valid(&reference).is_err());
     }
 }
 
 #[test]
-fn blob_accepts_any_subject() {
-    let property: Object = Construction::new(
-        Atom::BLOB.into(),
-        Composite::from([0x5A_u8; 32].as_slice()).into(),
-    )
-    .into();
-    let subject: Object = Composite::from([property]).into();
+fn blob_reference_subjects_are_closed_composites() {
+    let id = [0x5A_u8; 32];
+    let property = blob_reference_property(Composite::from(id.as_slice()).into());
 
-    assert!(BASE.object_is_valid(&subject).is_ok());
+    // An atom subject is not a reference object.
+    assert!(!property_value_is_valid(
+        Atom::BLOB_REFERENCE,
+        Composite::from(id.as_slice()).into()
+    ));
+
+    // An extra property makes the reference open.
+    let extra: Object = Construction::new(Atom::CONTAINS.into(), Atom::ZERO.into()).into();
+    let with_extra: Object = Composite::from([property.clone(), extra]).into();
+
+    assert!(BASE.object_is_valid(&with_extra).is_err());
+
+    // A second blob reference makes the reference ambiguous.
+    let second = blob_reference_property(Composite::from([0x33_u8; 32].as_slice()).into());
+    let with_second: Object = Composite::from([property, second]).into();
+
+    assert!(BASE.object_is_valid(&with_second).is_err());
+}
+
+#[test]
+fn a_construction_subject_is_not_a_blob_reference_object() {
+    let value: Object = Composite::from([0x5A_u8; 32].as_slice()).into();
+    let construction: Object = Construction::new(Atom::BLOB_REFERENCE.into(), value.clone()).into();
+
+    // The helper accepts a correctly shaped reference object.
+    assert!(blob_reference_constraint_accepts(
+        blob_reference_object(&[0x5A_u8; 32]),
+        value.clone(),
+    ));
+    // A construction is not a composite subject, even when its shape matches.
+    assert!(!blob_reference_constraint_accepts(construction, value));
+}
+
+fn blob_reference_property(value: Object) -> Object {
+    Construction::new(Atom::BLOB_REFERENCE.into(), value).into()
+}
+
+fn blob_reference_object(id: &[u8]) -> Object {
+    Composite::from([blob_reference_property(Composite::from(id).into())]).into()
+}
+
+fn blob_reference_constraint_accepts(subject: Object, value: Object) -> bool {
+    let declaration = BASE
+        .properties_of_atom(&Atom::BLOB_REFERENCE)
+        .into_iter()
+        .next()
+        .expect("blob_reference has a constraint");
+    let Object::Construction(Construction {
+        value: constraint, ..
+    }) = declaration
+    else {
+        panic!("the constraint is declared as a property construction");
+    };
+
+    let call = Node::Call {
+        callee: Node::Call {
+            callee: Node::Literal(*constraint).into(),
+            with: Node::Literal(subject).into(),
+        }
+        .into(),
+        with: Node::Literal(value).into(),
+    };
+
+    crate::compute::evaluate(&call, &BASE).truthy() == crate::compute::MaybeUndefined::Defined(true)
 }
 
 #[test]
@@ -258,7 +320,7 @@ fn base_constraints_are_nodes() {
     for constraint in [
         super::accepts_everything(),
         super::accepts_only_nodes(),
-        super::accepts_only_blob_ids(),
+        super::blob_reference_constraint(),
         super::accepts_only_text(),
         super::accepts_only_atoms(),
         super::property_constraint(Atom::NON_CONSTRUCTED_PROPERTY),

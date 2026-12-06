@@ -157,16 +157,20 @@ not inside it. Its id is the BLAKE3-256 hash of the content. The hash is a list
 of 32 bytes; the same id is written as exactly 64 lowercase hexadecimal
 characters in blob store file names and the HTTP API.
 
-A statement refers to a blob with the built-in atom `blob`:
+A statement refers to a blob with a canonical _blob reference_: a composite
+with exactly one `blob_reference` property whose value is the list of the 32 id
+bytes.
 
 ```
-blob ·· [x01, x23, …, xef]
+⟨blob_reference ·· [x01, x23, …, xef]⟩
 ```
 
-The value is the list of the 32 id bytes in hash order. Blobs are not atoms and
-do not appear in `evaluate` or `valuesOf`; the reference is ordinary knowledge,
-while the bytes live in the sibling blob store. The on-disk layout is specified
-in [Blob Store](../spec/Blob%20Store.md).
+The value is a canonical list of the 32 id bytes in hash order. Host objects
+stay open and associate with a blob through ordinary properties whose values
+are these reference objects. Blobs are not atoms and do not appear in
+`evaluate` or `valuesOf`; the reference is ordinary knowledge, while the bytes
+live in the sibling blob store. The on-disk layout is specified in
+[Blob Store](../spec/Blob%20Store.md).
 
 ## Rational Numbers
 
