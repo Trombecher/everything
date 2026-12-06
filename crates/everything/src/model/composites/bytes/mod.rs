@@ -118,6 +118,13 @@ impl BytesComposite {
             .map_or(Composite::empty(), Composite::Bytes)
             .into()
     }
+
+    /// The number of bytes in this composite, i.e. the length of the list it
+    /// represents.
+    #[must_use]
+    pub fn list_length(&self) -> u64 {
+        u64::try_from(self.len()).unwrap_or(u64::MAX)
+    }
 }
 
 impl CompositeSpecialization for BytesComposite {

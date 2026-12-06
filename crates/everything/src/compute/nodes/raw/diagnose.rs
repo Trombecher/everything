@@ -32,6 +32,7 @@ const KINDS: &[KindSpec] = &[
         [NodeProperty::CallCallee, NodeProperty::CallWith]
     ),
     kind!(NodeKind::SetCount, [NodeProperty::SetCount]),
+    kind!(NodeKind::ListLength, [NodeProperty::ListLength]),
     kind!(NodeKind::PropertiesOf, [NodeProperty::PropertiesOf]),
     kind!(NodeKind::CompositeFromSet, [NodeProperty::CompositeFromSet]),
     kind!(NodeKind::HasASetItem, [NodeProperty::HasASetItem]),

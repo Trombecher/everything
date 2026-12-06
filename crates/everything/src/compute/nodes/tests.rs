@@ -22,6 +22,7 @@ fn node_round_trip() {
         Node::FunctionSelf { depth: 0 },
         Node::Parameter { depth: 0 },
         Node::SetCount(Node::Literal(a.clone()).into()),
+        Node::ListLength(Node::Literal(a.clone()).into()),
         Node::PropertiesOf(Node::Literal(a.clone()).into()),
         Node::CompositeFromSet(Node::Literal(a.clone()).into()),
         Node::HasASetItem(Node::Literal(a.clone()).into()),
@@ -326,6 +327,7 @@ fn node_parse_reports_invalid_depth() {
 #[test]
 fn node_parse_error_display_uses_node_names() {
     assert_eq!(NodeKind::And.to_string(), "and");
+    assert_eq!(NodeKind::ListLength.to_string(), "list length");
     assert_eq!(NodeKind::HasProperty.to_string(), "has property");
     assert_eq!(NodeKind::CompositeFromSet.to_string(), "composite from set");
     assert_eq!(NodeKind::NewComposite.to_string(), "new composite");
@@ -336,6 +338,7 @@ fn node_parse_error_display_uses_node_names() {
     assert_eq!(NodeKind::IsByte.to_string(), "is byte");
     assert_eq!(NodeKind::IsBytes.to_string(), "is bytes");
     assert_eq!(NodeProperty::AndSecond.to_string(), "node_and_second");
+    assert_eq!(NodeProperty::ListLength.to_string(), "node_list_length");
     assert_eq!(NodeProperty::IsNode.to_string(), "node_is_node");
     assert_eq!(NodeProperty::IsInteger.to_string(), "node_is_integer");
     assert_eq!(NodeProperty::IsCharacter.to_string(), "node_is_character");

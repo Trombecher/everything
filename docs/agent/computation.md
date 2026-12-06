@@ -366,6 +366,17 @@ david = @8003
 count(properties_of(literal david))
 ```
 
+## List Length
+
+`list_length(%list%)` is `node_list_length ·· %list%`. It evaluates the child. If
+the result is a list, it returns the number of elements; otherwise it returns
+`undefined`.
+
+The empty composite `⟨⟩` is the empty list. Text and bytes are lists and count
+their characters and bytes. Every other list has exactly one `list_item` and one
+`list_tail` whose value is a list. Constructions and non-empty lazily represented
+sets are not lists.
+
 ## Properties Of
 
 `properties_of(%object%)` is `node_properties_of ·· %object%`. It returns the

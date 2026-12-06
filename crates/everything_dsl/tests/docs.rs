@@ -209,6 +209,7 @@ headings! {
     Parameter => "Parameter References",
     Call => "Function Application (Call)",
     SetCount => "Set Count",
+    ListLength => "List Length",
     PropertiesOf => "Properties Of",
     CompositeFromSet => "Composite From Set",
     HasASetItem => "Has a Set Item",

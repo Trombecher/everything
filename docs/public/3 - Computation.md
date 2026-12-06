@@ -215,6 +215,16 @@ An object is a _set-count node_ iff it has the property `node_set_count ·· %in
 
 Most atoms and composites have no items. Use [Properties Of](#properties-of) to count the properties of an object: `⟨node_set_count ·· ⟨node_properties_of ·· %object%⟩⟩` is the number of properties of the object.
 
+## List Length
+
+An object is a _list-length node_ iff it has the property `node_list_length ·· %inner%`. It evaluates `%inner%`. If the result is a list as defined in [Chapter 5](./5%20-%20Common%20Models.md#lists), the result is the number of elements of that list; otherwise the result is `undefined`.
+
+The empty composite is the empty list. Text and bytes are lists of characters and bytes, so canonical text contributes the number of characters and canonical bytes the number of bytes. Every other list has exactly one `list_item` property and exactly one `list_tail` property whose value is itself a list. Because the list model is open, additional properties do not disqualify an object. Atoms are checked through their statements in the knowledge.
+
+A construction is not a list. A deferred set is a list iff it is empty, because its materialised form is then the empty composite. A function value is checked through its object form.
+
+Unlike [Set Count](#set-count), this node counts the elements of a list, not the items of a set view. A composite that is not a list has no list length, even if it has set items.
+
 ## Properties Of
 
 An object is a _properties-of node_ iff it has the property `node_properties_of ·· %inner%`. It evaluates `%inner%` and returns the canonical set whose items are all properties of the result:
@@ -733,6 +743,7 @@ The implementation uses a concrete iteration order internally; a well-formed pro
 | Add                          | `node_add_first`, `node_add_second`                                                | implemented for integers             |
 | Multiply                     | `node_multiply_first`, `node_multiply_second`                                      | implemented for integers             |
 | Set count                    | `node_set_count`                                                                   | implemented                          |
+| List length                  | `node_list_length`                                                                 | implemented                          |
 | Properties of                | `node_properties_of`                                                               | implemented                          |
 | Composite from set           | `node_composite_from_set`                                                          | implemented                          |
 | Has a set item               | `node_has_a_set_item`                                                              | implemented                          |

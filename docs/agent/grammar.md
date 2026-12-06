@@ -121,6 +121,7 @@ recognised directly after a construct name and `(`.
 | syntax | property |
 | --- | --- |
 | `count(%x%)` | `node_set_count` |
+| `list_length(%x%)` | `node_list_length` |
 | `unwrap(%x%)` | `node_set_unwrap_set` |
 | `properties_of(%x%)` | `node_properties_of` |
 | `composite_from_set(%x%)` | `node_composite_from_set` |

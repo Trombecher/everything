@@ -72,6 +72,13 @@ impl TextComposite {
             .into()
     }
 
+    /// The number of characters in this text, i.e. the length of the list it
+    /// represents.
+    #[must_use]
+    pub fn list_length(&self) -> u64 {
+        u64::try_from(self.as_str().chars().count()).unwrap_or(u64::MAX)
+    }
+
     pub fn substring(
         &self,
         range: impl SliceIndex<str> + Clone + RangeBounds<usize>,

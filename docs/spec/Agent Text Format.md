@@ -278,12 +278,14 @@ The remaining forms take labels (`%construct%(%label% = %expr%, …)`):
 **Unary forms** `%construct%(%expr%)` — the label is omitted, and no other arity
 exists.
 
-`count`, `unwrap`, `properties_of`, `composite_from_set`, `has_a_set_item`,
-`atoms_with_property`, `atoms_with_constructor`, `constructions`,
-`constructor_of`, `value_of`, `is_atom`, `is_composite`, `is_construction`,
-`is_integer`, `is_character`, `is_text`, `is_byte`, `is_bytes`, `is_node`.
+`count`, `list_length`, `unwrap`, `properties_of`, `composite_from_set`,
+`has_a_set_item`, `atoms_with_property`, `atoms_with_constructor`,
+`constructions`, `constructor_of`, `value_of`, `is_atom`, `is_composite`,
+`is_construction`, `is_integer`, `is_character`, `is_text`, `is_byte`,
+`is_bytes`, `is_node`.
 
-`count(%x%)` is `⟨node_set_count ·· %x%⟩`; the others follow the same pattern with
+`count(%x%)` is `⟨node_set_count ·· %x%⟩` and `list_length(%x%)` is
+`⟨node_list_length ·· %x%⟩`; the others follow the same pattern with
 `node_set_unwrap_set`, `node_properties_of`, `node_composite_from_set`,
 `node_has_a_set_item`, `node_atoms_with_property`, `node_atoms_with_constructor`,
 `node_query_constructions`, `node_constructor_of_construction`,

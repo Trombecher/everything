@@ -224,6 +224,9 @@ fn capture_with_mode(
         Node::SetCount(inner) => {
             Node::SetCount(recurse!(inner, additional_depth, evaluation_context, knowledge).into())
         }
+        Node::ListLength(inner) => Node::ListLength(
+            recurse!(inner, additional_depth, evaluation_context, knowledge).into(),
+        ),
         Node::PropertiesOf(inner) => Node::PropertiesOf(
             recurse!(inner, additional_depth, evaluation_context, knowledge).into(),
         ),

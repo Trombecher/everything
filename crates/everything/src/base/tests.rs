@@ -343,6 +343,33 @@ fn composite_from_set_property_requires_a_node_value() {
 }
 
 #[test]
+fn list_length_property_requires_a_node_value() {
+    let subject = AtomOrComposite::Atom(Atom(3008));
+
+    let non_node: Object = Construction::new(
+        Atom::NODE_LIST_LENGTH.into(),
+        Object::new_integer(BigInt::ONE),
+    )
+    .into();
+    let knowledge = with_statement(Atom(3008), non_node.clone());
+
+    assert!(
+        knowledge
+            .object_has_valid_property(&subject, &non_node)
+            .is_err()
+    );
+
+    let node: Object = Construction::new(
+        Atom::NODE_LIST_LENGTH.into(),
+        Node::Literal(Object::new_integer(BigInt::ONE)).into_object(),
+    )
+    .into();
+    let knowledge = with_statement(Atom(3008), node.clone());
+
+    assert!(knowledge.object_has_valid_property(&subject, &node).is_ok());
+}
+
+#[test]
 fn property_constructor_declarations_require_node_constraints() {
     let subject = AtomOrComposite::Atom(Atom(3002));
     let non_node: Object = Construction::new(

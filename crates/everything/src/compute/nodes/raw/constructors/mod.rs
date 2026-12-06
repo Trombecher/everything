@@ -49,6 +49,12 @@ impl RawNode {
         Self::SetCount(child(object))
     }
 
+    /// Creates a list-length node.
+    #[must_use]
+    pub fn list_length(object: impl Into<Self>) -> Self {
+        Self::ListLength(child(object))
+    }
+
     /// Creates a properties-of node.
     #[must_use]
     pub fn properties_of(object: impl Into<Self>) -> Self {

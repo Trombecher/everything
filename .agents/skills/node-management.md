@@ -82,8 +82,10 @@ For a new node kind, touch these in order. Code paths are relative to
     a new `compute/evaluate/tests/<name>.rs`, `base/tests.rs` for the new
     constraints, plus `compute/lazy/tests.rs` and `compute/capture/tests.rs`
     when relevant.
-13. Docs: `docs/public/3 - Computation.md` and the construct tables in
-    `docs/spec/Agent Text Format.md` (§7.2 and §7.3).
+13. Docs: `docs/public/3 - Computation.md`, the construct tables in
+    `docs/spec/Agent Text Format.md` (§7.2 and §7.3), and the derived
+    `docs/agent/computation.md` section plus its entry in
+    `crates/everything_dsl/tests/docs.rs`.
 14. Run `cargo fmt`, `cargo test`, and `cargo clippy`.
 
 Let the compiler help: `cargo check` after adding the enum variants points at
@@ -399,6 +401,10 @@ object.
 
 ### Other docs
 
+- `docs/agent/computation.md` and `docs/agent/grammar.md` are derived agent
+  guides. Add the node section and construct row there as well.
+  `crates/everything_dsl/tests/docs.rs` maps every `NodeKind` to its section
+  heading in the guide, so a missing mapping is a compile error.
 - `docs/design/` — add or update a design note when semantics are contested.
 - `docs/spec/File Format v1.md` — change only if the node introduces a
   format-level reserved representation; ordinary node atoms do not.
@@ -498,6 +504,8 @@ cargo test -p everything --lib
       lazy/limitation notes.
 - [ ] The Agent Text Format construct table has a row for the new kind, or a
       documented reason it has none.
+- [ ] The derived agent guide has the section and construct row, and
+      `crates/everything_dsl/tests/docs.rs` maps the kind to that heading.
 - [ ] This skill was updated if any procedure, file, command, convention, or
       scope changed while doing the work.
 - [ ] `cargo fmt`, `cargo test`, and `cargo clippy` pass.

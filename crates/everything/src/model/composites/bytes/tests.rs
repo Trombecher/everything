@@ -26,6 +26,16 @@ fn bytes_properties(bytes: &[u8]) -> [Object; 2] {
 }
 
 #[test]
+fn list_length_counts_bytes() {
+    assert_eq!(
+        BytesComposite::new([0xA5, 0x00, 0xFF])
+            .unwrap()
+            .list_length(),
+        3
+    );
+}
+
+#[test]
 fn specializes_non_empty_byte_lists() {
     for bytes in [
         &[0x00][..],

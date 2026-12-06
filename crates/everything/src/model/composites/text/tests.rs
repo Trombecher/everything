@@ -38,6 +38,12 @@ fn text_properties(text: &str) -> [Object; 2] {
 }
 
 #[test]
+fn list_length_counts_characters() {
+    assert_eq!(TextComposite::new("hello".into()).unwrap().list_length(), 5);
+    assert_eq!(TextComposite::new("🦀a".into()).unwrap().list_length(), 2);
+}
+
+#[test]
 fn specializes_text_composites() {
     let properties = text_properties("hello");
     let composite = Composite::from(properties.clone());

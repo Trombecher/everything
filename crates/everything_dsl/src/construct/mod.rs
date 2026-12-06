@@ -149,6 +149,11 @@ pub(crate) static UNARY: &[UnaryConstruct] = &[
         property: Atom::NODE_SET_COUNT,
     },
     UnaryConstruct {
+        name: "list_length",
+        kind: NodeKind::ListLength,
+        property: Atom::NODE_LIST_LENGTH,
+    },
+    UnaryConstruct {
         name: "unwrap",
         kind: NodeKind::SetUnwrap,
         property: Atom::NODE_SET_UNWRAP_SET,
@@ -301,6 +306,7 @@ forms! {
     Parameter => Form::Parameter,
     Call => Form::Call,
     SetCount => Form::Construct("count"),
+    ListLength => Form::Construct("list_length"),
     PropertiesOf => Form::Construct("properties_of"),
     CompositeFromSet => Form::Construct("composite_from_set"),
     HasASetItem => Form::Construct("has_a_set_item"),

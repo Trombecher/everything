@@ -10,7 +10,7 @@ use crate::{
         AtomValuePair, Knowledge, ObjectItems, ObjectProperties, Properties, PropertiesIter,
         QueryAtomsWithConstructor, QueryAtomsWithProperty, QueryConstructions,
     },
-    model::{Atom, AtomOrComposite, Composite, Construction, Object},
+    model::{Atom, AtomOrComposite, Composite, CompositeApi, Construction, Object},
 };
 
 /// A result of evaluation.
@@ -153,6 +153,32 @@ fn object_is_bytes(object: &Object, knowledge: &Knowledge) -> bool {
     item.is_byte() && object_is_bytes(&tail, knowledge)
 }
 
+/// Returns the number of elements of `object` if it is a list, or [`None`].
+///
+/// The empty composite is the empty list. Canonical text and bytes are lists of
+/// characters and bytes and are counted directly. Every other list has exactly
+/// one `list_item` and one `list_tail` property and a tail that is itself a
+/// list, as defined in chapter 5 of the common models. The list model is open,
+/// so additional properties do not disqualify an object.
+fn object_list_length(object: &Object, knowledge: &Knowledge) -> Option<u64> {
+    match object {
+        Object::Composite(Composite::Text(text)) => Some(text.list_length()),
+        Object::Composite(Composite::Bytes(bytes)) => Some(bytes.list_length()),
+        Object::Composite(composite) if composite.size() == 0 => Some(0),
+        _ => {
+            knowledge
+                .query_construction_values(object, Atom::LIST_ITEM.into())?
+                .next_and_last()?;
+
+            let tail = knowledge
+                .query_construction_values(object, Atom::LIST_TAIL.into())?
+                .next_and_last()?;
+
+            Some(object_list_length(&tail, knowledge)? + 1)
+        }
+    }
+}
+
 impl From<Object> for LazyObject {
     fn from(object: Object) -> Self {
         Self::Eager(object)
@@ -227,6 +253,20 @@ impl LazyObject {
             Self::Eager(object) => object_is_bytes(object, knowledge),
             Self::Node(node) => object_is_bytes(&node.clone().into_object(), knowledge),
             Self::Set(set) => !set.has_at_least_one_item(knowledge),
+        }
+    }
+
+    /// Returns the number of elements of `self` if it is a list.
+    ///
+    /// Returns [`None`] if `self` is not a list. A deferred set is a list iff it
+    /// is empty, because its materialized form is then the empty composite. A
+    /// function value is checked through its object form.
+    #[must_use]
+    pub fn list_length(&self, knowledge: &Knowledge) -> Option<u64> {
+        match self {
+            Self::Eager(object) => object_list_length(object, knowledge),
+            Self::Node(node) => object_list_length(&node.clone().into_object(), knowledge),
+            Self::Set(set) => (!set.has_at_least_one_item(knowledge)).then_some(0),
         }
     }
 

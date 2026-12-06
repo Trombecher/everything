@@ -78,6 +78,7 @@ enum Task {
     /// it transforms it to undefined.
     ForceToBoolean,
     SetCount,
+    ListLength,
     PropertiesOf,
     CompositeFromSet,
     HasASetItem,
@@ -387,6 +388,10 @@ fn resolve_evaluate_node(
         },
         Node::SetCount(object) => {
             tasks.push(Task::SetCount);
+            tasks.push(Task::Evaluate(Arc::clone(object)));
+        }
+        Node::ListLength(object) => {
+            tasks.push(Task::ListLength);
             tasks.push(Task::Evaluate(Arc::clone(object)));
         }
         Node::PropertiesOf(object) => {
@@ -706,6 +711,14 @@ impl Evaluator {
                     Some(target) => {
                         Object::new_integer(BigInt::from(target.item_count(knowledge))).into()
                     }
+                    None => UNDEFINED,
+                });
+            }
+            Task::ListLength => {
+                let target = evaluated.pop().unwrap();
+
+                evaluated.push(match target.list_length(knowledge) {
+                    Some(length) => LazyObject::Eager(Object::new_integer(BigInt::from(length))),
                     None => UNDEFINED,
                 });
             }

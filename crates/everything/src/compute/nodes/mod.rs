@@ -72,6 +72,16 @@ pub enum Node {
     /// sets in the open set model; constructions evaluate to undefined.
     SetCount(Arc<Node>),
 
+    /// Counts the elements of the inner list.
+    ///
+    /// The empty composite is the empty list. A non-empty list has exactly one
+    /// `list_item` and one `list_tail` property, and its tail is itself a list.
+    /// Text and bytes are lists and contribute the number of characters and
+    /// bytes, respectively. Any other object, including a construction, a
+    /// non-empty deferred set, or a list with a malformed shape, evaluates to
+    /// undefined.
+    ListLength(Arc<Node>),
+
     /// Converts the inner result to a set of its properties: composites
     /// are returned unchanged, atoms evaluate to the set of their
     /// properties in the knowledge, and constructions evaluate to undefined.
@@ -358,6 +368,9 @@ impl Node {
             RawNode::FunctionSelf { depth } => Self::FunctionSelf { depth },
             RawNode::Parameter { depth } => Self::Parameter { depth },
             RawNode::SetCount(object) => Self::SetCount(child!(NodeProperty::SetCount, &object)),
+            RawNode::ListLength(object) => {
+                Self::ListLength(child!(NodeProperty::ListLength, &object))
+            }
             RawNode::PropertiesOf(object) => {
                 Self::PropertiesOf(child!(NodeProperty::PropertiesOf, &object))
             }
@@ -586,6 +599,7 @@ impl Node {
             Self::FunctionSelf { depth } => RawNode::FunctionSelf { depth: *depth },
             Self::Parameter { depth } => RawNode::Parameter { depth: *depth },
             Self::SetCount(object) => RawNode::SetCount(object.into_object()),
+            Self::ListLength(object) => RawNode::ListLength(object.into_object()),
             Self::PropertiesOf(object) => RawNode::PropertiesOf(object.into_object()),
             Self::CompositeFromSet(object) => RawNode::CompositeFromSet(object.into_object()),
             Self::HasASetItem(object) => RawNode::HasASetItem(object.into_object()),

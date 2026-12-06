@@ -112,6 +112,7 @@ pub enum RawNode {
         depth: u32,
     },
     SetCount(Object),
+    ListLength(Object),
     PropertiesOf(Object),
     CompositeFromSet(Object),
     HasASetItem(Object),
@@ -287,6 +288,12 @@ impl RawNode {
         xor_with!(
             NodeKind::SetCount,
             construction_value(object, knowledge, Atom::NODE_SET_COUNT.into()).map(Self::SetCount)
+        );
+
+        xor_with!(
+            NodeKind::ListLength,
+            construction_value(object, knowledge, Atom::NODE_LIST_LENGTH.into())
+                .map(Self::ListLength)
         );
 
         xor_with!(
@@ -728,6 +735,7 @@ impl RawNode {
                 Object::new_integer(BigInt::from(depth)),
             ),
             Self::SetCount(object) => unary_property(Atom::NODE_SET_COUNT, object),
+            Self::ListLength(object) => unary_property(Atom::NODE_LIST_LENGTH, object),
             Self::PropertiesOf(object) => unary_property(Atom::NODE_PROPERTIES_OF, object),
             Self::CompositeFromSet(object) => unary_property(Atom::NODE_COMPOSITE_FROM_SET, object),
             Self::HasASetItem(object) => unary_property(Atom::NODE_HAS_A_SET_ITEM, object),
