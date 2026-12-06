@@ -201,6 +201,7 @@ pub enum RawNode {
     IsByte(Object),
     IsBytes(Object),
     IsNode(Object),
+    IsCanonicalList(Object),
     SetEvery {
         set: Object,
         predicate: Object,
@@ -607,6 +608,12 @@ impl RawNode {
         );
 
         xor_with!(
+            NodeKind::IsCanonicalList,
+            construction_value(object, knowledge, Atom::NODE_IS_CANONICAL_LIST.into())
+                .map(Self::IsCanonicalList)
+        );
+
+        xor_with!(
             NodeKind::SetFold,
             triple_values(
                 object,
@@ -855,6 +862,7 @@ impl RawNode {
             Self::IsByte(object) => unary_property(Atom::NODE_IS_BYTE, object),
             Self::IsBytes(object) => unary_property(Atom::NODE_IS_BYTES, object),
             Self::IsNode(object) => unary_property(Atom::NODE_IS_NODE, object),
+            Self::IsCanonicalList(object) => unary_property(Atom::NODE_IS_CANONICAL_LIST, object),
             Self::SetEvery { set, predicate } => binary_properties(
                 Atom::NODE_SET_EVERY_SET,
                 set,

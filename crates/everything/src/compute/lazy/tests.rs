@@ -117,6 +117,70 @@ fn into_properties_of_a_deferred_set_yields_contains_constructions() {
 }
 
 #[test]
+fn is_canonical_list_accepts_canonical_text_bytes_and_lists() {
+    let knowledge = Knowledge::empty();
+
+    let list: Object = Composite::from([
+        Construction::new(Atom::LIST_ITEM.into(), integer(1)).into(),
+        Construction::new(
+            Atom::LIST_TAIL.into(),
+            Object::Composite(Composite::empty()),
+        )
+        .into(),
+    ])
+    .into();
+
+    for object in [
+        Object::Composite(Composite::empty()),
+        Composite::from("text").into(),
+        Composite::from([0x00, 0xFF].as_slice()).into(),
+        list,
+    ] {
+        assert!(LazyObject::Eager(object).is_canonical_list(&knowledge));
+    }
+}
+
+#[test]
+fn is_canonical_list_rejects_atoms_constructions_and_open_lists() {
+    let knowledge = Knowledge::empty();
+
+    let open_list: Object = Composite::from([
+        Construction::new(Atom::LIST_ITEM.into(), integer(1)).into(),
+        Construction::new(
+            Atom::LIST_TAIL.into(),
+            Object::Composite(Composite::empty()),
+        )
+        .into(),
+        Atom::TRUE.into(),
+    ])
+    .into();
+
+    for object in [Atom(42).into(), contains(integer(1)), open_list] {
+        assert!(!LazyObject::Eager(object).is_canonical_list(&knowledge));
+    }
+}
+
+#[test]
+fn is_canonical_list_of_a_deferred_set_depends_on_emptiness() {
+    let knowledge = Knowledge::empty();
+    let empty = Properties::from([] as [Object; 0]);
+
+    assert!(LazyObject::Set(LazySet::AtomProperties(empty)).is_canonical_list(&knowledge));
+    assert!(
+        !LazyObject::Set(LazySet::AtomProperties(Properties::from([integer(1)])))
+            .is_canonical_list(&knowledge)
+    );
+}
+
+#[test]
+fn is_canonical_list_checks_a_function_through_its_object_form() {
+    assert!(
+        !LazyObject::Node(Node::function(Node::Literal(integer(1))))
+            .is_canonical_list(&Knowledge::empty())
+    );
+}
+
+#[test]
 fn properties_of_lists_composite_members() {
     let knowledge = Knowledge::empty();
     let annotation = integer(1);

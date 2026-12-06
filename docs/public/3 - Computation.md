@@ -528,6 +528,14 @@ A deferred set is bytes iff it is empty, because its materialized form is then t
 
 An object is an _is-node node_ iff it has the property `node_is_node ·· %inner%`. It evaluates `%inner%`. The result is `true` iff the result is a valid node in the current knowledge, as defined in [Node Objects and Recognition](#node-objects-and-recognition). Atoms and composites can be nodes. A construction, `undefined`, or any object that does not match exactly one node kind yields `false`. The check is recursive: a node shape whose child position is not itself a valid node is not a node.
 
+## Is Canonical List
+
+An object is an _is-canonical-list node_ iff it has the property `node_is_canonical_list ·· %inner%`. It evaluates `%inner%`. The result is `true` iff the result is a canonical list, and `false` otherwise.
+
+Canonical text and canonical bytes are canonical lists, and the empty composite is the empty canonical list. Every other canonical list is a composite with exactly one `list_item` property, exactly one `list_tail` property, no other properties, and a `list_tail` value that is itself a canonical list. The value of `list_item` is not constrained.
+
+The check is strict: unlike the open list model, any additional property means the object is not a canonical list. Atoms and constructions are never canonical lists. A deferred set is a canonical list iff it is empty, because its materialized form is then the empty composite. A function value is checked through its object form.
+
 ## Construction Constructor and Value
 
 An object is a _construction-constructor node_ iff it has the property `node_constructor_of_construction ·· %construction%`. It evaluates `%construction%` and returns the constructor of the resulting construction. If the result is not a construction, the result is `undefined`.
@@ -766,6 +774,7 @@ The implementation uses a concrete iteration order internally; a well-formed pro
 | Is byte                      | `node_is_byte`                                                                     | implemented                          |
 | Is bytes                     | `node_is_bytes`                                                                    | implemented                          |
 | Is node                      | `node_is_node`                                                                     | implemented                          |
+| Is canonical list            | `node_is_canonical_list`                                                           | implemented                          |
 | Construction constructor     | `node_constructor_of_construction`                                                 | implemented                          |
 | Construction value           | `node_value_of_construction`                                                       | implemented                          |
 | New construction             | `node_new_construction_constructor`, `node_new_construction_value`                 | implemented                          |

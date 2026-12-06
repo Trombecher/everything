@@ -315,6 +315,12 @@ impl RawNode {
         Self::IsNode(child(object))
     }
 
+    /// Creates an is-canonical-list node.
+    #[must_use]
+    pub fn is_canonical_list(object: impl Into<Self>) -> Self {
+        Self::IsCanonicalList(child(object))
+    }
+
     /// Creates a set-every node.
     #[must_use]
     pub fn set_every(set: impl Into<Self>, predicate: impl Into<Self>) -> Self {

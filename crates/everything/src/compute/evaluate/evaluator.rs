@@ -192,6 +192,7 @@ enum Task {
     IsByte,
     IsBytes,
     IsNode,
+    IsCanonicalList,
 }
 
 /// Pushes a thunk's cached value, or schedules its expression and the task
@@ -249,6 +250,10 @@ fn resolve_evaluate_node(
         }
         Node::IsNode(inner) => {
             tasks.push(Task::IsNode);
+            tasks.push(Task::Evaluate(Arc::clone(inner)));
+        }
+        Node::IsCanonicalList(inner) => {
+            tasks.push(Task::IsCanonicalList);
             tasks.push(Task::Evaluate(Arc::clone(inner)));
         }
         Node::ConstructionConstructor { construction } => {
@@ -969,6 +974,13 @@ impl Evaluator {
 
                 evaluated.push(LazyObject::Eager(
                     object.try_into_node(knowledge).is_some().into(),
+                ));
+            }
+            Task::IsCanonicalList => {
+                let object = evaluated.pop().unwrap();
+
+                evaluated.push(LazyObject::Eager(
+                    object.is_canonical_list(knowledge).into(),
                 ));
             }
             Task::Not => match evaluated.pop().unwrap().truthy() {

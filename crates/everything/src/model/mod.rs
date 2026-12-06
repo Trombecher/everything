@@ -111,6 +111,48 @@ impl Object {
         }
     }
 
+    /// Returns `true` iff this object is a canonical list.
+    ///
+    /// Canonical text and canonical bytes are canonical lists, and the empty
+    /// composite is the empty canonical list. Every other canonical list is a
+    /// composite with exactly one `list_item` property and exactly one
+    /// `list_tail` property, no other properties, and a tail that is itself a
+    /// canonical list. The item value is not constrained.
+    ///
+    /// Atoms and constructions are never canonical lists. Note that this is
+    /// stricter than the open list model: a list with any additional property
+    /// is not canonical.
+    #[must_use]
+    pub fn is_canonical_list(&self) -> bool {
+        if self.is_canonical_text() || self.is_canonical_bytes() {
+            return true;
+        }
+
+        let Self::Composite(composite) = self else {
+            return false;
+        };
+
+        let mut item = None;
+        let mut tail = None;
+
+        for member in composite.clone() {
+            let Self::Construction(Construction { constructor, value }) = member else {
+                return false;
+            };
+
+            match constructor.as_ref() {
+                Self::Atom(Atom::LIST_ITEM) if item.is_none() => item = Some(*value),
+                Self::Atom(Atom::LIST_TAIL) if tail.is_none() => tail = Some(*value),
+                _ => return false,
+            }
+        }
+
+        match (item, tail) {
+            (Some(_), Some(tail)) => tail.is_canonical_list(),
+            _ => false,
+        }
+    }
+
     #[must_use]
     pub fn truthy(&self) -> Option<bool> {
         match self {

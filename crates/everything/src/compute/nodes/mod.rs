@@ -227,6 +227,15 @@ pub enum Node {
     /// never a node and yields `false`, as does `undefined` or any object that
     /// does not match exactly one node kind.
     IsNode(Arc<Node>),
+    /// Evaluates to `true` iff the inner result is a canonical list.
+    ///
+    /// Canonical text and canonical bytes are canonical lists, as is the empty
+    /// composite. Every other canonical list has exactly one `list_item` and
+    /// one `list_tail` property and a tail that is itself a canonical list; the
+    /// item value is not constrained. A construction, an atom, or a non-empty
+    /// deferred set is not a canonical list, while an empty deferred set is.
+    /// A function value is checked through its object form.
+    IsCanonicalList(Arc<Node>),
     SetEvery {
         set: Arc<Node>,
         predicate: Arc<Node>,
@@ -487,6 +496,9 @@ impl Node {
             RawNode::IsByte(object) => Self::IsByte(child!(NodeProperty::IsByte, &object)),
             RawNode::IsBytes(object) => Self::IsBytes(child!(NodeProperty::IsBytes, &object)),
             RawNode::IsNode(object) => Self::IsNode(child!(NodeProperty::IsNode, &object)),
+            RawNode::IsCanonicalList(object) => {
+                Self::IsCanonicalList(child!(NodeProperty::IsCanonicalList, &object))
+            }
             RawNode::SetEvery { set, predicate } => Self::SetEvery {
                 set: child!(NodeProperty::SetEverySet, &set),
                 predicate: child!(NodeProperty::SetEveryPredicate, &predicate),
@@ -701,6 +713,7 @@ impl Node {
             Self::IsByte(object) => RawNode::IsByte(object.into_object()),
             Self::IsBytes(object) => RawNode::IsBytes(object.into_object()),
             Self::IsNode(object) => RawNode::IsNode(object.into_object()),
+            Self::IsCanonicalList(object) => RawNode::IsCanonicalList(object.into_object()),
             Self::SetEvery { set, predicate } => RawNode::SetEvery {
                 set: set.into_object(),
                 predicate: predicate.into_object(),

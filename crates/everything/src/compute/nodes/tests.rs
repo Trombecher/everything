@@ -111,6 +111,7 @@ fn node_round_trip() {
         Node::IsByte(Node::Literal(a.clone()).into()),
         Node::IsBytes(Node::Literal(a.clone()).into()),
         Node::IsNode(Node::Literal(a.clone()).into()),
+        Node::IsCanonicalList(Node::Literal(a.clone()).into()),
         Node::SetEvery {
             set: Node::Literal(a.clone()).into(),
             predicate: Node::Literal(b.clone()).into(),
@@ -332,6 +333,7 @@ fn node_parse_error_display_uses_node_names() {
     assert_eq!(NodeKind::CompositeFromSet.to_string(), "composite from set");
     assert_eq!(NodeKind::NewComposite.to_string(), "new composite");
     assert_eq!(NodeKind::IsNode.to_string(), "is node");
+    assert_eq!(NodeKind::IsCanonicalList.to_string(), "is canonical list");
     assert_eq!(NodeKind::IsInteger.to_string(), "is integer");
     assert_eq!(NodeKind::IsCharacter.to_string(), "is character");
     assert_eq!(NodeKind::IsText.to_string(), "is text");
@@ -340,6 +342,10 @@ fn node_parse_error_display_uses_node_names() {
     assert_eq!(NodeProperty::AndSecond.to_string(), "node_and_second");
     assert_eq!(NodeProperty::ListLength.to_string(), "node_list_length");
     assert_eq!(NodeProperty::IsNode.to_string(), "node_is_node");
+    assert_eq!(
+        NodeProperty::IsCanonicalList.to_string(),
+        "node_is_canonical_list"
+    );
     assert_eq!(NodeProperty::IsInteger.to_string(), "node_is_integer");
     assert_eq!(NodeProperty::IsCharacter.to_string(), "node_is_character");
     assert_eq!(NodeProperty::IsText.to_string(), "node_is_text");

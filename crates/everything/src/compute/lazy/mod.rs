@@ -270,6 +270,21 @@ impl LazyObject {
         }
     }
 
+    /// Returns `true` iff `self` is a canonical list.
+    ///
+    /// Canonical text and canonical bytes are canonical lists, as is the empty
+    /// composite. A deferred set is a canonical list iff it is empty, because
+    /// its materialized form is then the empty composite. A function value is
+    /// checked through its object form.
+    #[must_use]
+    pub fn is_canonical_list(&self, knowledge: &Knowledge) -> bool {
+        match self {
+            Self::Eager(object) => object.is_canonical_list(),
+            Self::Node(node) => node.clone().into_object().is_canonical_list(),
+            Self::Set(set) => !set.has_at_least_one_item(knowledge),
+        }
+    }
+
     /// Returns `true` iff `self` is a set in the open set model.
     ///
     /// Every atom and every composite is a set; constructions are not.

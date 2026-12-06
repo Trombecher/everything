@@ -676,6 +676,29 @@ evaluation. To ask whether an object is a node without evaluating it, hold it in
 a literal: `is_node(literal (literal 1 + literal 2))` checks the add node, while
 `is_node(literal 1 + literal 2)` checks the integer `3` and is `false`.
 
+## Is Canonical List
+
+`is_canonical_list(%x%)` is `node_is_canonical_list ·· %x%`. It returns `true`
+iff the result is a canonical list. Canonical text and canonical bytes are
+canonical lists, and the empty composite is the empty canonical list. Any other
+canonical list is a composite with exactly one `list_item` and one `list_tail`
+property, no other properties, and a tail that is itself a canonical list. The
+`list_item` value is not constrained.
+
+The check is strict, unlike `is_text` and `is_bytes`: an open list with any
+additional property is not canonical. Atoms and constructions are never
+canonical lists.
+
+```
+is_canonical_list(literal build [literal 1, literal 2])     ⇒  true
+is_canonical_list(literal "text")                           ⇒  true
+is_canonical_list(literal 1)                                ⇒  false
+```
+
+An empty deferred set is a canonical list, because its materialized form is the
+empty composite. A non-empty deferred set is not. A function value is checked
+through its object form.
+
 ## Construction Constructor and Value
 
 `constructor_of(%c%)` is `node_constructor_of_construction ·· %c%`; it returns

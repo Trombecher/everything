@@ -150,6 +150,7 @@ const KINDS: &[KindSpec] = &[
     kind!(NodeKind::IsByte, [NodeProperty::IsByte]),
     kind!(NodeKind::IsBytes, [NodeProperty::IsBytes]),
     kind!(NodeKind::IsNode, [NodeProperty::IsNode]),
+    kind!(NodeKind::IsCanonicalList, [NodeProperty::IsCanonicalList]),
     kind!(
         NodeKind::SetFold,
         [

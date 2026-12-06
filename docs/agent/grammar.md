@@ -140,6 +140,7 @@ recognised directly after a construct name and `(`.
 | `is_byte(%x%)` | `node_is_byte` |
 | `is_bytes(%x%)` | `node_is_bytes` |
 | `is_node(%x%)` | `node_is_node` |
+| `is_canonical_list(%x%)` | `node_is_canonical_list` |
 
 ## Conditional
 

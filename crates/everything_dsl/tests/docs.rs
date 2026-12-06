@@ -245,6 +245,7 @@ headings! {
     IsByte => "Is Byte",
     IsBytes => "Is Bytes",
     IsNode => "Is Node",
+    IsCanonicalList => "Is Canonical List",
     SetFold => "Set Fold",
     NewConstruction => "New Construction",
     NewSet => "New Set",

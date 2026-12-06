@@ -243,6 +243,11 @@ pub(crate) static UNARY: &[UnaryConstruct] = &[
         kind: NodeKind::IsNode,
         property: Atom::NODE_IS_NODE,
     },
+    UnaryConstruct {
+        name: "is_canonical_list",
+        kind: NodeKind::IsCanonicalList,
+        property: Atom::NODE_IS_CANONICAL_LIST,
+    },
 ];
 
 /// The textual form a node kind is written with (`§7.2`, `§7.3`).
@@ -342,6 +347,7 @@ forms! {
     IsByte => Form::Construct("is_byte"),
     IsBytes => Form::Construct("is_bytes"),
     IsNode => Form::Construct("is_node"),
+    IsCanonicalList => Form::Construct("is_canonical_list"),
     SetFold => Form::Construct("fold_set"),
     NewConstruction => Form::BuildConstruction,
     NewSet => Form::BuildSet,

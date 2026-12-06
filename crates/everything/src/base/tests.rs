@@ -418,6 +418,7 @@ fn primitive_type_check_properties_require_node_values() {
         Atom::NODE_IS_TEXT,
         Atom::NODE_IS_BYTE,
         Atom::NODE_IS_BYTES,
+        Atom::NODE_IS_CANONICAL_LIST,
     ] {
         let non_node: Object =
             Construction::new(atom.into(), Object::new_integer(BigInt::ONE)).into();

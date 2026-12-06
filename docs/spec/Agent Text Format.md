@@ -282,7 +282,7 @@ exists.
 `has_a_set_item`, `atoms_with_property`, `atoms_with_constructor`,
 `constructions`, `constructor_of`, `value_of`, `is_atom`, `is_composite`,
 `is_construction`, `is_integer`, `is_character`, `is_text`, `is_byte`,
-`is_bytes`, `is_node`.
+`is_bytes`, `is_node`, `is_canonical_list`.
 
 `count(%x%)` is `⟨node_set_count ·· %x%⟩` and `list_length(%x%)` is
 `⟨node_list_length ·· %x%⟩`; the others follow the same pattern with
@@ -291,7 +291,7 @@ exists.
 `node_query_constructions`, `node_constructor_of_construction`,
 `node_value_of_construction`, `node_is_atom`, `node_is_composite`,
 `node_is_construction`, `node_is_integer`, `node_is_character`, `node_is_text`,
-`node_is_byte`, `node_is_bytes`, and `node_is_node`.
+`node_is_byte`, `node_is_bytes`, `node_is_node`, and `node_is_canonical_list`.
 
 **Dynamic construction** (see §7.3)
 

@@ -376,6 +376,9 @@ fn capture_with_mode(
         Node::IsNode(inner) => {
             Node::IsNode(recurse!(inner, additional_depth, evaluation_context, knowledge).into())
         }
+        Node::IsCanonicalList(inner) => Node::IsCanonicalList(
+            recurse!(inner, additional_depth, evaluation_context, knowledge).into(),
+        ),
         Node::SetEvery { set, predicate } => Node::SetEvery {
             set: recurse!(set, additional_depth, evaluation_context, knowledge).into(),
             predicate: recurse!(predicate, additional_depth, evaluation_context, knowledge).into(),

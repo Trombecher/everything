@@ -46,4 +46,58 @@ mod Object {
 
         assert_eq!(Object::Composite(Composite::empty()).integer(), None);
     }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    pub fn is_canonical_list() {
+        let empty = Object::Composite(Composite::empty());
+        let list = |item: Object, tail: Object| {
+            Object::Composite(Composite::from([
+                Construction::new(Atom::LIST_ITEM.into(), item).into(),
+                Construction::new(Atom::LIST_TAIL.into(), tail).into(),
+            ]))
+        };
+
+        assert!(empty.is_canonical_list());
+        assert!(Object::Composite(Composite::from("text")).is_canonical_list());
+        assert!(Object::Composite(Composite::from([0x00, 0xFF].as_slice())).is_canonical_list());
+
+        assert!(list(Object::Atom(Atom::TRUE), empty.clone()).is_canonical_list());
+
+        let nested = list(
+            BigInt::from(1).into(),
+            list(BigInt::from(2).into(), empty.clone()),
+        );
+        assert!(nested.is_canonical_list());
+
+        // A missing property.
+        let missing = Object::Composite(Composite::from([Construction::new(
+            Atom::LIST_ITEM.into(),
+            Atom::TRUE.into(),
+        )
+        .into()]));
+        assert!(!missing.is_canonical_list());
+
+        // An additional property.
+        let open = |properties: Vec<Object>| {
+            let mut properties = properties;
+            Object::Composite(Composite::from(properties.as_mut_slice()))
+        };
+        let additional = open(vec![
+            Construction::new(Atom::LIST_ITEM.into(), Atom::TRUE.into()).into(),
+            Construction::new(Atom::LIST_TAIL.into(), empty.clone()).into(),
+            Atom::TRUE.into(),
+        ]);
+        assert!(!additional.is_canonical_list());
+
+        // A non-list tail.
+        assert!(!list(Atom::TRUE.into(), Atom::ZERO.into()).is_canonical_list());
+
+        // Atoms and constructions are not canonical lists.
+        assert!(!Object::Atom(Atom::LIST_ITEM).is_canonical_list());
+        assert!(
+            !Object::Construction(Construction::new(Atom::LIST_ITEM.into(), Atom::TRUE.into()))
+                .is_canonical_list()
+        );
+    }
 }
