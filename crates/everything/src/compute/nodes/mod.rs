@@ -212,15 +212,17 @@ pub enum Node {
     /// Evaluates to `true` iff the inner result is text.
     ///
     /// Text is an open list of characters, so non-canonical objects with
-    /// additional properties may be text as well. Canonical text and the empty
-    /// composite are recognized without walking the list.
+    /// additional properties may be text as well. Every atom and composite
+    /// without list properties is the empty list and therefore empty text.
+    /// Canonical text is recognized without walking the list.
     IsText(Arc<Node>),
     /// Evaluates to `true` iff the inner result is a byte.
     IsByte(Arc<Node>),
     /// Evaluates to `true` iff the inner result is bytes.
     ///
     /// Bytes are an open list of bytes, so non-canonical objects with additional
-    /// properties may be bytes as well. Canonical bytes and the empty composite
+    /// properties may be bytes as well. Every atom and composite without list
+    /// properties is the empty list and therefore empty bytes. Canonical bytes
     /// are recognized without walking the list.
     IsBytes(Arc<Node>),
     /// Evaluates to `true` iff the inner result parses as a valid node in the

@@ -80,10 +80,17 @@ fn names_must_be_text() {
         }
 
         for value in [
-            Object::new_integer(BigInt::from(1)),
-            Atom::TRUE.into(),
-            Composite::Character(crate::model::CharacterComposite { representing: 'A' }).into(),
-            Composite::Byte(crate::model::ByteComposite(0)).into(),
+            // Constructions are not text.
+            Construction::new(Atom::LIST_ITEM.into(), text("a")).into(),
+            // A non-empty list whose item is not a character is not text.
+            Composite::from([
+                Construction::new(Atom::LIST_ITEM.into(), Object::new_integer(BigInt::from(1)))
+                    .into(),
+                Construction::new(Atom::LIST_TAIL.into(), Composite::empty().into()).into(),
+            ])
+            .into(),
+            // A list without a tail is not text.
+            Composite::from([Construction::new(Atom::LIST_ITEM.into(), text("a")).into()]).into(),
         ] {
             let property: Object = Construction::new(atom.into(), value).into();
             let mut knowledge = BASE_WITH_NAMES.clone();

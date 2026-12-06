@@ -119,7 +119,7 @@ Characters are stored optimally in memory.
 
 ## Text
 
-Text can be modelled as a list of characters. Text is stored as UTF-8 in memory.
+Text can be modelled as a list of characters. Every atom or composite without a `list_item` and without a `list_tail` property is the empty list, and therefore empty text. Text is stored as UTF-8 in memory.
 
 ## Byte
 
@@ -160,7 +160,7 @@ Bytes are stored optimally in memory.
 
 ## Bytes
 
-Bytes / binary data can be modelled as a list of bytes. It is stored as actual bytes in memory.
+Bytes / binary data can be modelled as a list of bytes. Every atom or composite without a `list_item` and without a `list_tail` property is the empty list, and therefore empty bytes. It is stored as actual bytes in memory.
 
 ## Blobs
 

@@ -645,9 +645,9 @@ closed: a `code_point` property plus anything else is not a character.
 
 `is_text(%x%)` is `node_is_text ·· %x%`. Text is a list of characters, and the
 list model is open: a text object may carry additional properties. The check
-accepts the empty composite, canonical text composites, and any object with
-exactly one `list_item` whose value is a character and one `list_tail` whose
-value is text.
+accepts canonical text composites, every atom or composite without list
+properties as empty text, and any object with exactly one `list_item` whose value
+is a character and one `list_tail` whose value is text.
 
 ## Is Byte
 
@@ -658,9 +658,9 @@ composite with exactly the eight bit slots matches.
 
 `is_bytes(%x%)` is `node_is_bytes ·· %x%`. Bytes are a list of bytes, and the
 list model is open: a bytes object may carry additional properties. The check
-accepts the empty composite, canonical bytes composites, and any object with
-exactly one `list_item` whose value is a byte and one `list_tail` whose value is
-bytes.
+accepts canonical bytes composites, every atom or composite without list
+properties as empty bytes, and any object with exactly one `list_item` whose
+value is a byte and one `list_tail` whose value is bytes.
 
 ## Is Node
 

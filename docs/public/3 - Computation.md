@@ -502,10 +502,11 @@ An object is an _is-text node_ iff it has the property `node_is_text ·· %inner
 
 Text is a list of characters. Because the list model is open, a text object may have additional properties beyond the required `list_item` and `list_tail` properties. The check therefore is not limited to the canonical text representation:
 
-- the empty composite and canonical text composites are recognized directly;
+- canonical text composites are recognized directly;
+- every atom or composite without a `list_item` and without a `list_tail` property is the empty list, hence empty text;
 - any other atom or composite is text iff it has exactly one `list_item` property whose value is a character, exactly one `list_tail` property, and the value of `list_tail` is itself text.
 
-A deferred set is text iff it is empty, because its materialized form is then the empty composite. A function value is checked through its object form.
+A deferred set materialises to a set composite without list properties, so it is empty text. A function value is checked through its object form.
 
 ## Is Byte
 
@@ -519,10 +520,11 @@ An object is an _is-bytes node_ iff it has the property `node_is_bytes ·· %inn
 
 Bytes are a list of bytes. Because the list model is open, a bytes object may have additional properties beyond the required `list_item` and `list_tail` properties. The check therefore is not limited to the canonical bytes representation:
 
-- the empty composite and canonical bytes composites are recognized directly;
+- canonical bytes composites are recognized directly;
+- every atom or composite without a `list_item` and without a `list_tail` property is the empty list, hence empty bytes;
 - any other atom or composite is bytes iff it has exactly one `list_item` property whose value is a byte, exactly one `list_tail` property, and the value of `list_tail` is itself bytes.
 
-A deferred set is bytes iff it is empty, because its materialized form is then the empty composite. A function value is checked through its object form.
+A deferred set materialises to a set composite without list properties, so it is empty bytes. A function value is checked through its object form.
 
 ## Is Node
 

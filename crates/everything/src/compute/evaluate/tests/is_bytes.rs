@@ -50,6 +50,21 @@ fn canonical_bytes_are_bytes() {
 }
 
 #[test]
+fn objects_without_list_properties_are_bytes() {
+    for object in [
+        Atom::ZERO.into(),
+        Atom::UNDEFINED.into(),
+        integer(1),
+        Composite::Character(CharacterComposite { representing: 'A' }).into(),
+        byte(0xA5),
+        open_list([Composite::empty().into()]),
+        set_of([Atom::ZERO.into()]),
+    ] {
+        assert_eq!(is_bytes(object), Atom::TRUE.into());
+    }
+}
+
+#[test]
 fn open_bytes_with_additional_properties_are_bytes() {
     let object = open_list([
         Construction::new(Atom::LIST_ITEM.into(), byte(0xA5)).into(),
@@ -121,8 +136,11 @@ fn invalid_list_shapes_are_not_bytes() {
     for object in [
         // The item is not a byte.
         list(integer(97), Composite::empty().into()),
-        // The tail is not bytes.
-        list(byte(0xA5), integer(1)),
+        // The tail is a construction, which is not bytes.
+        list(
+            byte(0xA5),
+            Construction::new(Atom::TRUE.into(), integer(1)).into(),
+        ),
         // The list has two items.
         open_list([
             Construction::new(Atom::LIST_ITEM.into(), byte(0xA5)).into(),
@@ -151,13 +169,9 @@ fn invalid_list_shapes_are_not_bytes() {
 }
 
 #[test]
-fn other_values_are_not_bytes() {
+fn text_and_constructions_are_not_bytes() {
     for object in [
-        Atom::ZERO.into(),
-        Atom::UNDEFINED.into(),
-        integer(1),
-        Composite::Character(CharacterComposite { representing: 'A' }).into(),
-        byte(0xA5),
+        // Text has list properties, and its item is a character, not a byte.
         Composite::from("a").into(),
         Construction::new(Atom::LIST_ITEM.into(), byte(0xA5)).into(),
     ] {
@@ -167,9 +181,10 @@ fn other_values_are_not_bytes() {
 
 #[test]
 fn function_values_are_checked_through_their_object_form() {
+    // An ordinary function object has no list properties, so it is empty bytes.
     assert_eq!(
         evaluate(&Node::IsBytes(identity_function().into()), &BASE).into_object(&BASE),
-        Atom::FALSE.into()
+        Atom::TRUE.into()
     );
 
     let function_object: Object = Composite::from([
@@ -192,7 +207,7 @@ fn function_values_are_checked_through_their_object_form() {
 }
 
 #[test]
-fn deferred_sets_are_bytes_iff_they_are_empty() {
+fn deferred_sets_are_bytes() {
     let empty = Node::SetUnion {
         first: Node::Literal(Composite::empty().into()).into(),
         second: Node::Literal(Composite::empty().into()).into(),
@@ -208,8 +223,10 @@ fn deferred_sets_are_bytes_iff_they_are_empty() {
         second: Node::Literal(set_of([Atom::ZERO.into()])).into(),
     };
 
+    // A deferred set materialises to a set composite without list properties,
+    // so it is empty bytes even if it has set items.
     assert_eq!(
         evaluate(&Node::IsBytes(non_empty.into()), &BASE).into_object(&BASE),
-        Atom::FALSE.into()
+        Atom::TRUE.into()
     );
 }

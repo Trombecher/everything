@@ -49,6 +49,21 @@ fn canonical_text_is_text() {
 }
 
 #[test]
+fn objects_without_list_properties_are_text() {
+    for object in [
+        Atom::ZERO.into(),
+        Atom::UNDEFINED.into(),
+        integer(1),
+        Composite::Character(CharacterComposite { representing: 'A' }).into(),
+        Composite::Byte(ByteComposite(0xA5)).into(),
+        open_list([Composite::empty().into()]),
+        set_of([Atom::ZERO.into()]),
+    ] {
+        assert_eq!(is_text(object), Atom::TRUE.into());
+    }
+}
+
+#[test]
 fn open_text_with_additional_properties_is_text() {
     let object = open_list([
         Construction::new(Atom::LIST_ITEM.into(), character('a')).into(),
@@ -120,8 +135,11 @@ fn invalid_list_shapes_are_not_text() {
     for object in [
         // The item is not a character.
         list(integer(97), Composite::empty().into()),
-        // The tail is not text.
-        list(character('a'), integer(1)),
+        // The tail is a construction, which is not text.
+        list(
+            character('a'),
+            Construction::new(Atom::TRUE.into(), integer(1)).into(),
+        ),
         // The list has two items.
         open_list([
             Construction::new(Atom::LIST_ITEM.into(), character('a')).into(),
@@ -150,24 +168,18 @@ fn invalid_list_shapes_are_not_text() {
 }
 
 #[test]
-fn other_values_are_not_text() {
-    for object in [
-        Atom::ZERO.into(),
-        Atom::UNDEFINED.into(),
-        integer(1),
-        Composite::Character(CharacterComposite { representing: 'A' }).into(),
-        Composite::Byte(ByteComposite(0xA5)).into(),
-        Construction::new(Atom::LIST_ITEM.into(), character('a')).into(),
-    ] {
-        assert_eq!(is_text(object), Atom::FALSE.into());
-    }
+fn constructions_are_not_text() {
+    let object = Construction::new(Atom::LIST_ITEM.into(), character('a')).into();
+
+    assert_eq!(is_text(object), Atom::FALSE.into());
 }
 
 #[test]
 fn function_values_are_checked_through_their_object_form() {
+    // An ordinary function object has no list properties, so it is empty text.
     assert_eq!(
         evaluate(&Node::IsText(identity_function().into()), &BASE).into_object(&BASE),
-        Atom::FALSE.into()
+        Atom::TRUE.into()
     );
 
     let function_object: Object = Composite::from([
@@ -190,7 +202,7 @@ fn function_values_are_checked_through_their_object_form() {
 }
 
 #[test]
-fn deferred_sets_are_text_iff_they_are_empty() {
+fn deferred_sets_are_text() {
     let empty = Node::SetUnion {
         first: Node::Literal(Composite::empty().into()).into(),
         second: Node::Literal(Composite::empty().into()).into(),
@@ -206,8 +218,10 @@ fn deferred_sets_are_text_iff_they_are_empty() {
         second: Node::Literal(set_of([Atom::ZERO.into()])).into(),
     };
 
+    // A deferred set materialises to a set composite without list properties,
+    // so it is empty text even if it has set items.
     assert_eq!(
         evaluate(&Node::IsText(non_empty.into()), &BASE).into_object(&BASE),
-        Atom::FALSE.into()
+        Atom::TRUE.into()
     );
 }
