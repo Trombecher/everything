@@ -129,6 +129,50 @@ object. This keeps a blob alive if the marker is stored without its enclosing
 reference-object composite; the cost is retention of a blob whose id appears
 only in such a malformed construction, not deletion of a referenced blob.
 
+## Migration
+
+**This is an intentional breaking semantic change.** The atom with id
+`2171839762326955086048896291912425936` was named `blob`; it is now
+`blob_reference`, and its base constraint changed from "a 32-byte list on any
+subject" to "a composite with exactly one property, whose value is a canonical
+list of exactly 32 bytes". Knowledge written against the old open relation does
+not satisfy the new constraint.
+
+Old knowledge used `blob` as an open property constructor, often on a host
+object that carried other properties:
+
+```
+⟨blob ·· %value%, name ·· "logo.png"⟩
+```
+
+Here `%value%` was a 32-byte list or the old 64-character hexadecimal text form,
+and the marker could appear on a subject of any shape. Such statements do not
+satisfy the new constraint: the subject is not a one-property composite, and a
+text value is not canonical bytes. Knowledge that already happens to be exactly
+`⟨blob_reference ·· <32 canonical bytes>⟩` is already in the target form. Other
+knowledge must be migrated to a canonical reference object
+
+```
+⟨blob_reference ·· %id%⟩
+```
+
+or discarded if the reference is disposable. Migration must convert the id to
+canonical bytes of exactly 32 bytes — the hex text is not a valid value — and
+wrap the marker in the closed one-property composite. Host metadata stays on the
+open wrapper around that object, not on the reference itself.
+
+Garbage collection after the change recognizes only `blob_reference` markers
+with canonical 32-byte values (and the conservative bare-marker case described
+above). It does not see old text `blob` references. Do not run garbage
+collection against unmigrated knowledge: those references will not keep their
+blobs alive unless legacy references are intentionally supported.
+
+The single canonical concept was chosen over keeping a deprecated legacy `blob`
+relation alongside a new `BLOB_REFERENCE` atom. Two concepts would leave every
+reader, writer, and GC pass deciding which one is authoritative, and would keep
+the old open-relation semantics alive indefinitely. The compatibility
+alternative was rejected for that reason; the break is explicit and one-time.
+
 ## See Also
 
 - [Blob Storage](Blob%20Storage.md) — why blobs live beside the knowledge base

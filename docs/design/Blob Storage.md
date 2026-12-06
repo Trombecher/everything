@@ -60,7 +60,8 @@ list, text, or a value of the wrong length is malformed. GC marks by the
 `blob_reference` marker: it also recognizes a bare marker construction with a
 canonical id and marks it conservatively, even though base validation rejects
 that construction as an object. The sweep then considers every stored id that is
-not marked.
+not marked. Knowledge written against the old open `blob` relation must be
+migrated first; see [Migration](Blob%20References.md#migration).
 
 Fresh uploads are protected by a **one-hour grace period**
 (`BLOB_GARBAGE_GRACE_PERIOD`). Uploading a blob and storing the statement that
