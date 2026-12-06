@@ -388,8 +388,9 @@ different knowledge base.
 ## Garbage collection
 
 `collect-garbage` removes blobs that no statement refers to. A statement refers
-to a blob with the built-in construction `blob ·· "<id>"`, so a blob that is
-still mentioned anywhere inside a statement's object is kept.
+to a blob with the built-in construction `blob ·· [x01, x23, …, xef]`, whose
+value is the list of the 32 id bytes. A blob that is still mentioned anywhere
+inside a statement's object is kept.
 
 Without `--apply` the command is a dry run. It lists candidates but deletes
 nothing:

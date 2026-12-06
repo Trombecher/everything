@@ -341,10 +341,10 @@ impl Atom {
 
         /// The property constructor that refers to a blob.
         ///
-        /// The value is the 64-character lowercase hexadecimal BLAKE3-256 id of
-        /// a blob stored beside the knowledge base file. Blob ids are not atoms
-        /// and never appear in `evaluate` or `valuesOf`; this atom is how a
-        /// statement refers to one.
+        /// The value is the BLAKE3-256 id of a blob stored beside the knowledge
+        /// base file, represented as a list of the 32 id bytes in hash order.
+        /// Blob ids are not atoms and never appear in `evaluate` or `valuesOf`;
+        /// this atom is how a statement refers to one.
         BLOB = "blob" = 2171839762326955086048896291912425936;
 
         /// Numerator in a fraction.

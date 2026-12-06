@@ -8,13 +8,19 @@ use everything::{
     knowledge::{Knowledge, Statement},
     model::{Atom, Composite, Construction, Object},
 };
-use everything_blobs::BlobStore;
+use everything_blobs::{BlobId, BlobStore};
 use everything_wire::JsonBlobId;
 
 use super::{BLOB_GARBAGE_GRACE_PERIOD, collect_garbage_blocking, marked_blob_ids};
 
-fn blob_reference(id: &str) -> Object {
+fn blob_reference_bytes(id: &[u8]) -> Object {
     Construction::new(Atom::BLOB.into(), Composite::from(id).into()).into()
+}
+
+fn blob_reference(id: &str) -> Object {
+    let id = id.parse::<BlobId>().expect("the test uses a valid blob id");
+
+    blob_reference_bytes(&id.0)
 }
 
 fn knowledge_with(object: Object) -> Knowledge {
@@ -60,14 +66,22 @@ fn marks_references_nested_in_constructions_and_composites() {
 
 #[test]
 fn ignores_malformed_references() {
-    let uppercase = "A".repeat(64);
-    let short = "a".repeat(63);
+    let text_id = "a".repeat(64);
+    let short = [0_u8; 31];
+    let long = [0_u8; 33];
+    let mut non_bytes = vec![Atom::ZERO.into(); 32];
+    let non_bytes: Object = Composite::from(non_bytes.as_mut_slice()).into();
 
     let knowledge = knowledge_with(
         Composite::from([
-            blob_reference(&uppercase),
-            blob_reference(&short),
-            // A `blob` construction whose value is not text.
+            // The value is text, not a list of bytes.
+            Construction::new(Atom::BLOB.into(), Composite::from(text_id.as_str()).into()).into(),
+            // The byte list has the wrong length.
+            blob_reference_bytes(&short),
+            blob_reference_bytes(&long),
+            // The list has 32 elements, but they are not bytes.
+            Construction::new(Atom::BLOB.into(), non_bytes).into(),
+            // A `blob` construction whose value is not a list.
             Construction::new(Atom::BLOB.into(), Object::Atom(Atom(2))).into(),
             // The atom `blob` alone is not a reference.
             Atom::BLOB.into(),
@@ -76,6 +90,22 @@ fn ignores_malformed_references() {
     );
 
     assert!(marked_blob_ids(&knowledge).is_empty());
+}
+
+#[test]
+fn marks_an_open_list_reference() {
+    let id = [0x5A_u8; 32];
+
+    // Expand the canonical bytes into their list members and add an unrelated
+    // property. The result is still bytes, because the list model is open.
+    let open: Object = Composite::from(id.as_slice())
+        .add_object(Atom::TRUE.into())
+        .into();
+    let reference = Construction::new(Atom::BLOB.into(), open).into();
+
+    let marked = marked_blob_ids(&knowledge_with(reference));
+
+    assert_eq!(marked.into_iter().collect::<Vec<_>>(), vec![BlobId(id)]);
 }
 
 fn backdate(root: &Path, id: everything_blobs::BlobId, time: SystemTime) -> io::Result<()> {

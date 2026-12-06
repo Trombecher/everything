@@ -9,6 +9,7 @@ use everything::{
     knowledge::Statement,
     model::{Atom, Composite, Construction, Object},
 };
+use everything_blobs::BlobId;
 use everything_db::{PersistentKnowledge, StatementChange};
 use everything_server::{
     BLOB_GARBAGE_GRACE_PERIOD, BaseKnowledge, DEFAULT_MAX_BLOB_SIZE, KnowledgeServer,
@@ -237,9 +238,11 @@ fn object_json(object: &Object) -> Value {
     }
 }
 
-/// Builds the object `blob ·· "<id>"`.
+/// Builds the object `blob ·· [<32 id bytes>]`.
 fn blob_reference(id: &str) -> Object {
-    Construction::new(Atom::BLOB.into(), Composite::from(id).into()).into()
+    let id = id.parse::<BlobId>().expect("the test uses a valid blob id");
+
+    Construction::new(Atom::BLOB.into(), Composite::from(id.0.as_slice()).into()).into()
 }
 
 /// A statement object that refers to a blob from inside a composite.
@@ -1100,7 +1103,7 @@ async fn garbage_collection_keeps_a_nested_reference() {
     let content = b"nested blob";
     let id = blake3::hash(content).to_hex().to_string();
 
-    // `blob ·· "<id>"` sits inside a composite, which itself sits inside a
+    // The `blob` reference sits inside a composite, which itself sits inside a
     // `contains` construction.
     let nested: Object = Construction::new(
         Atom::CONTAINS.into(),

@@ -336,10 +336,11 @@ run. `skippedRecent` lists unreferenced blobs younger than the one-hour grace
 period, which protects an upload before the statement that refers to it is
 stored.
 
-A reference is the built-in construction `blob ·· "<id>"`, anywhere inside a
-statement's object. Ids are parsed strictly; malformed text does not keep a blob
-alive. Deletion is permanent; a client that wants reversible removal must move
-the blob itself before collecting. Invalid JSON is `400`.
+A reference is the built-in construction `blob ·· [x01, x23, …, xef]`, anywhere
+inside a statement's object. The value is a list of the 32 id bytes. Lists are
+parsed strictly; a malformed value does not keep a blob alive. Deletion is
+permanent; a client that wants reversible removal must move the blob itself
+before collecting. Invalid JSON is `400`.
 
 ## Aliases
 

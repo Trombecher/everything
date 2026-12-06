@@ -208,15 +208,22 @@ fn function_origin_requires_an_atom_value() {
 }
 
 #[test]
-fn blob_accepts_only_text_values() {
-    let id = "0123456789abcdef".repeat(4);
+fn blob_accepts_only_32_byte_lists() {
+    let id = [0x5A_u8; 32];
 
     assert!(property_value_is_valid(
         Atom::BLOB,
-        Composite::from(id.as_str()).into()
+        Composite::from(id.as_slice()).into()
     ));
 
     for value in [
+        // A byte list of the wrong length.
+        Composite::from(&[0_u8; 31][..]).into(),
+        Composite::from(&[0_u8; 33][..]).into(),
+        // Text, including the old 64-character hexadecimal representation.
+        Composite::from("0123456789abcdef".repeat(4).as_str()).into(),
+        Composite::from("a".repeat(32).as_str()).into(),
+        Composite::empty().into(),
         integer(1),
         Atom::TRUE.into(),
         Construction::new(Atom::ATOM.into(), Atom(3011).into()).into(),
@@ -229,7 +236,7 @@ fn blob_accepts_only_text_values() {
 fn blob_accepts_any_subject() {
     let property: Object = Construction::new(
         Atom::BLOB.into(),
-        Composite::from("0123456789abcdef".repeat(4).as_str()).into(),
+        Composite::from([0x5A_u8; 32].as_slice()).into(),
     )
     .into();
     let subject: Object = Composite::from([property]).into();
@@ -251,6 +258,7 @@ fn base_constraints_are_nodes() {
     for constraint in [
         super::accepts_everything(),
         super::accepts_only_nodes(),
+        super::accepts_only_blob_ids(),
         super::accepts_only_text(),
         super::accepts_only_atoms(),
         super::property_constraint(Atom::NON_CONSTRUCTED_PROPERTY),

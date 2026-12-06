@@ -153,19 +153,20 @@ Bytes / binary data can be modelled as a list of bytes. It is stored as actual b
 ## Blobs
 
 A _blob_ is an opaque sequence of bytes stored beside the knowledge base file,
-not inside it. Its id is the BLAKE3-256 hash of the content, written as exactly
-64 lowercase hexadecimal characters.
+not inside it. Its id is the BLAKE3-256 hash of the content. The hash is a list
+of 32 bytes; the same id is written as exactly 64 lowercase hexadecimal
+characters in blob store file names and the HTTP API.
 
 A statement refers to a blob with the built-in atom `blob`:
 
 ```
-blob ·· "<id>"
+blob ·· [x01, x23, …, xef]
 ```
 
-The value is the id as text. Blobs are not atoms and do not appear in
-`evaluate` or `valuesOf`; the reference is ordinary knowledge, while the bytes
-live in the sibling blob store. The on-disk layout is specified in
-[Blob Store](../spec/Blob%20Store.md).
+The value is the list of the 32 id bytes in hash order. Blobs are not atoms and
+do not appear in `evaluate` or `valuesOf`; the reference is ordinary knowledge,
+while the bytes live in the sibling blob store. The on-disk layout is specified
+in [Blob Store](../spec/Blob%20Store.md).
 
 ## Rational Numbers
 

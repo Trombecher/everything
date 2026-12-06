@@ -29,6 +29,26 @@ fn accepts_only_nodes() -> Object {
 }
 
 /// Returns a constraint that accepts every subject and requires the value to
+/// be a blob id: a list of exactly 32 bytes.
+fn accepts_only_blob_ids() -> Object {
+    // node_function ·· ⟨node_function ·· ⟨
+    //     and(
+    //         is_bytes(node_parameter 0),
+    //         equal(list_length(node_parameter 0), node_literal 32)
+    //     )
+    // ⟩⟩
+    let value_is_blob_id = RawNode::and(
+        RawNode::is_bytes(RawNode::parameter(0)),
+        RawNode::equal(
+            RawNode::list_length(RawNode::parameter(0)),
+            RawNode::literal(BigInt::from(32)),
+        ),
+    );
+
+    RawNode::function(RawNode::function(value_is_blob_id)).into_object()
+}
+
+/// Returns a constraint that accepts every subject and requires the value to
 /// be text.
 fn accepts_only_text() -> Object {
     // node_function ·· ⟨node_function ·· ⟨node_is_text ·· ⟨node_parameter ·· 0⟩⟩⟩
@@ -225,10 +245,10 @@ pub static BASE: LazyLock<Knowledge> = LazyLock::new(|| {
     // occur on any subject, but its value must be an atom.
     declare_property_constructor(&mut base, Atom::FUNCTION_ORIGIN, accepts_only_atoms());
 
-    // A blob reference may occur on any subject. Its value is the 64-character
-    // lowercase hexadecimal id of a blob. The constraint only requires text;
-    // the id is parsed when it is used, not when it is stored.
-    declare_property_constructor(&mut base, Atom::BLOB, accepts_only_text());
+    // A blob reference may occur on any subject. Its value is the BLAKE3-256 id
+    // of a blob, represented as a list of the 32 id bytes. The constraint only
+    // checks the shape; the id bytes are interpreted when they are used.
+    declare_property_constructor(&mut base, Atom::BLOB, accepts_only_blob_ids());
 
     // Integers have a non-negative successor value and a non-positive
     // predecessor value.
