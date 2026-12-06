@@ -69,10 +69,10 @@ Integers are stored optimally in memory.
 
 ## Lists
 
-An object is a _list_ iff it either
+An atom or composite is a _list_ iff it either
 
-- is the empty composite `⟨⟩`; or
-- it has exactly one property with the constructor `list_item`, exactly one property with the constructor `list_tail`, and the value of the `list_tail` property is a list.
+- has no property with the constructor `list_item` and no property with the constructor `list_tail` (it is the empty list; the empty composite `⟨⟩` is one such object); or
+- has exactly one property with the constructor `list_item`, exactly one property with the constructor `list_tail`, and the value of the `list_tail` property is a list.
 
 The value of the `list_item` property is the first element of the list and the value of the `list_tail` property is the rest of the list.
 

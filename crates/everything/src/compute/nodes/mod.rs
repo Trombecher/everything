@@ -74,12 +74,13 @@ pub enum Node {
 
     /// Counts the elements of the inner list.
     ///
-    /// The empty composite is the empty list. A non-empty list has exactly one
-    /// `list_item` and one `list_tail` property, and its tail is itself a list.
-    /// Text and bytes are lists and contribute the number of characters and
-    /// bytes, respectively. Any other object, including a construction, a
-    /// non-empty deferred set, or a list with a malformed shape, evaluates to
-    /// undefined.
+    /// Every atom and composite without a `list_item` and without a `list_tail`
+    /// property is the empty list. A non-empty list has exactly one `list_item`
+    /// and one `list_tail` property, and its tail is itself a list. Text and
+    /// bytes are lists and contribute the number of characters and bytes,
+    /// respectively. A deferred set materialises to a set composite without
+    /// list properties, so it is the empty list. Any other object, including a
+    /// construction or a list with a malformed shape, evaluates to undefined.
     ListLength(Arc<Node>),
 
     /// Converts the inner result to a set of its properties: composites

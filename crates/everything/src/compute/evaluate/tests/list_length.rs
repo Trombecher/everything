@@ -46,6 +46,28 @@ fn empty_composite_is_the_empty_list() {
 }
 
 #[test]
+fn a_composite_containing_an_empty_composite_is_the_empty_list() {
+    let object = open_list([Composite::empty().into()]);
+
+    assert_eq!(list_length(object), integer(0));
+}
+
+#[test]
+fn objects_without_list_properties_are_empty_lists() {
+    for object in [
+        Object::Atom(Atom::ZERO),
+        Atom::UNDEFINED.into(),
+        integer(1),
+        character('a'),
+        byte(0xA5),
+        open_list([Atom::TRUE.into()]),
+        set_of([Atom::ZERO.into()]),
+    ] {
+        assert_eq!(list_length(object), integer(0));
+    }
+}
+
+#[test]
 fn text_counts_characters() {
     for (text, length) in [("a", 1), ("hello", 5), ("🦀", 1), ("a🦀b", 3)] {
         assert_eq!(list_length(Composite::from(text).into()), integer(length));
@@ -112,8 +134,11 @@ fn atom_defined_lists_are_counted() {
 #[test]
 fn malformed_lists_are_undefined() {
     for object in [
-        // The tail is not a list.
-        list(integer(1), integer(2)),
+        // The tail is a construction, which is not a list.
+        list(
+            integer(1),
+            Construction::new(Atom::TRUE.into(), integer(2)).into(),
+        ),
         // The list has two items.
         open_list([
             Construction::new(Atom::LIST_ITEM.into(), Atom::ZERO.into()).into(),
@@ -140,22 +165,15 @@ fn malformed_lists_are_undefined() {
 }
 
 #[test]
-fn non_lists_are_undefined() {
-    for object in [
-        Atom::ZERO.into(),
-        Atom::UNDEFINED.into(),
-        integer(1),
-        character('a'),
-        byte(0xA5),
-        // A construction is never a list.
-        Construction::new(Atom::LIST_ITEM.into(), character('a')).into(),
-    ] {
-        assert_eq!(list_length(object), Atom::UNDEFINED.into());
-    }
+fn constructions_are_undefined() {
+    // A construction is never a list.
+    let object = Construction::new(Atom::LIST_ITEM.into(), character('a')).into();
+
+    assert_eq!(list_length(object), Atom::UNDEFINED.into());
 }
 
 #[test]
-fn deferred_sets_are_lists_iff_they_are_empty() {
+fn deferred_sets_are_empty_lists() {
     let empty = Node::SetUnion {
         first: Node::Literal(Composite::empty().into()).into(),
         second: Node::Literal(Composite::empty().into()).into(),
@@ -171,17 +189,21 @@ fn deferred_sets_are_lists_iff_they_are_empty() {
         second: Node::Literal(set_of([Atom::ZERO.into()])).into(),
     };
 
+    // A deferred set materialises to a set composite without list properties,
+    // so it is the empty list even if it has set items.
     assert_eq!(
         evaluate(&Node::ListLength(non_empty.into()), &BASE).into_object(&BASE),
-        Atom::UNDEFINED.into()
+        integer(0)
     );
 }
 
 #[test]
 fn function_values_are_checked_through_their_object_form() {
+    // An ordinary function object has no list properties and is therefore the
+    // empty list.
     assert_eq!(
         evaluate(&Node::ListLength(identity_function().into()), &BASE).into_object(&BASE),
-        Atom::UNDEFINED.into()
+        integer(0)
     );
 
     let function_object: Object = Composite::from([

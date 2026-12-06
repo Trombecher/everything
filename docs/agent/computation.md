@@ -372,10 +372,13 @@ count(properties_of(literal david))
 the result is a list, it returns the number of elements; otherwise it returns
 `undefined`.
 
-The empty composite `⟨⟩` is the empty list. Text and bytes are lists and count
-their characters and bytes. Every other list has exactly one `list_item` and one
-`list_tail` whose value is a list. Constructions and non-empty lazily represented
-sets are not lists.
+Every atom and composite that has neither a `list_item` nor a `list_tail`
+property is the empty list. Text and bytes are lists and count their characters
+and bytes. Every other list has exactly one `list_item` and one `list_tail`
+whose value is a list. Constructions are not lists. A deferred set materialises
+to a set composite without list properties, so it is the empty list. An object
+with only one of the two list properties, or with repeated list properties, is
+not a list and has no list length.
 
 ## Properties Of
 

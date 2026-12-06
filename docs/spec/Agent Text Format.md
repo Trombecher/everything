@@ -437,9 +437,9 @@ Two composite shapes have a dedicated text:
 
 - A composite is a *canonical set* iff every one of its members is a construction
   `contains ·· %x%`. It is written `{%x%, …}`.
-- A composite is a *list* iff it has exactly one member `list_item ·· %a%` and one
-  member `list_tail ·· %t%`, where `%t%` is `⟨⟩` or a list. It is written
-  `[%a%, …]`.
+- A non-empty composite is written as a list iff it has exactly one member
+  `list_item ·· %a%` and one member `list_tail ·· %t%`, where `%t%` is `⟨⟩` or a
+  list. It is written `[%a%, …]`.
 
 The empty composite is at once the empty set, the empty list, and the empty
 composite. It has one text: `⟨⟩`.

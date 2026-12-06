@@ -219,11 +219,11 @@ Most atoms and composites have no items. Use [Properties Of](#properties-of) to 
 
 An object is a _list-length node_ iff it has the property `node_list_length ·· %inner%`. It evaluates `%inner%`. If the result is a list as defined in [Chapter 5](./5%20-%20Common%20Models.md#lists), the result is the number of elements of that list; otherwise the result is `undefined`.
 
-The empty composite is the empty list. Text and bytes are lists of characters and bytes, so canonical text contributes the number of characters and canonical bytes the number of bytes. Every other list has exactly one `list_item` property and exactly one `list_tail` property whose value is itself a list. Because the list model is open, additional properties do not disqualify an object. Atoms are checked through their statements in the knowledge.
+Every atom and composite that has neither a `list_item` nor a `list_tail` property is the empty list. Text and bytes are lists of characters and bytes, so canonical text contributes the number of characters and canonical bytes the number of bytes. Every other list has exactly one `list_item` property and exactly one `list_tail` property whose value is itself a list. Because the list model is open, additional properties do not disqualify an object. Atoms are checked through their statements in the knowledge.
 
-A construction is not a list. A deferred set is a list iff it is empty, because its materialised form is then the empty composite. A function value is checked through its object form.
+A construction is not a list. A deferred set materialises to a set composite without list properties, so it is the empty list. A function value is checked through its object form.
 
-Unlike [Set Count](#set-count), this node counts the elements of a list, not the items of a set view. A composite that is not a list has no list length, even if it has set items.
+Unlike [Set Count](#set-count), this node counts the elements of a list, not the items of a set view. An object with only one of the two list properties, or with repeated list properties, is not a list and has no list length, even if it has set items.
 
 ## Properties Of
 

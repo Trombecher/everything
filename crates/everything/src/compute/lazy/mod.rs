@@ -10,7 +10,7 @@ use crate::{
         AtomValuePair, Knowledge, ObjectItems, ObjectProperties, Properties, PropertiesIter,
         QueryAtomsWithConstructor, QueryAtomsWithProperty, QueryConstructions,
     },
-    model::{Atom, AtomOrComposite, Composite, CompositeApi, Construction, Object},
+    model::{Atom, AtomOrComposite, Composite, Construction, Object},
 };
 
 /// A result of evaluation.
@@ -155,26 +155,33 @@ fn object_is_bytes(object: &Object, knowledge: &Knowledge) -> bool {
 
 /// Returns the number of elements of `object` if it is a list, or [`None`].
 ///
-/// The empty composite is the empty list. Canonical text and bytes are lists of
-/// characters and bytes and are counted directly. Every other list has exactly
-/// one `list_item` and one `list_tail` property and a tail that is itself a
-/// list, as defined in chapter 5 of the common models. The list model is open,
-/// so additional properties do not disqualify an object.
+/// Every atom and composite without a `list_item` and without a `list_tail`
+/// property is the empty list. Canonical text and bytes are lists of characters
+/// and bytes and are counted directly. Every other list has exactly one
+/// `list_item` and one `list_tail` property and a tail that is itself a list, as
+/// defined in chapter 5 of the common models. The list model is open, so
+/// additional properties do not disqualify an object.
 fn object_list_length(object: &Object, knowledge: &Knowledge) -> Option<u64> {
     match object {
         Object::Composite(Composite::Text(text)) => Some(text.list_length()),
         Object::Composite(Composite::Bytes(bytes)) => Some(bytes.list_length()),
-        Object::Composite(composite) if composite.size() == 0 => Some(0),
         _ => {
-            knowledge
-                .query_construction_values(object, Atom::LIST_ITEM.into())?
-                .next_and_last()?;
+            let mut items = knowledge.query_construction_values(object, Atom::LIST_ITEM.into())?;
+            let mut tails = knowledge.query_construction_values(object, Atom::LIST_TAIL.into())?;
 
-            let tail = knowledge
-                .query_construction_values(object, Atom::LIST_TAIL.into())?
-                .next_and_last()?;
+            match (items.next(), tails.next()) {
+                (None, None) => Some(0),
+                (Some(_), Some(tail)) => {
+                    // A list has exactly one item and one tail. A repeated
+                    // property makes the shape malformed instead of a list.
+                    if items.next().is_some() || tails.next().is_some() {
+                        return None;
+                    }
 
-            Some(object_list_length(&tail, knowledge)? + 1)
+                    Some(object_list_length(&tail, knowledge)? + 1)
+                }
+                _ => None,
+            }
         }
     }
 }
@@ -258,15 +265,17 @@ impl LazyObject {
 
     /// Returns the number of elements of `self` if it is a list.
     ///
-    /// Returns [`None`] if `self` is not a list. A deferred set is a list iff it
-    /// is empty, because its materialized form is then the empty composite. A
-    /// function value is checked through its object form.
+    /// Every atom and composite without a `list_item` and without a `list_tail`
+    /// property is the empty list. Returns [`None`] if `self` is not a list. A
+    /// deferred set materialises to a set composite without list properties, so
+    /// it is the empty list. A function value is checked through its object
+    /// form.
     #[must_use]
     pub fn list_length(&self, knowledge: &Knowledge) -> Option<u64> {
         match self {
             Self::Eager(object) => object_list_length(object, knowledge),
             Self::Node(node) => object_list_length(&node.clone().into_object(), knowledge),
-            Self::Set(set) => (!set.has_at_least_one_item(knowledge)).then_some(0),
+            Self::Set(_) => Some(0),
         }
     }
 
