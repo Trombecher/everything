@@ -562,6 +562,8 @@ add david is age ·· 43
   sibling blob directory.
 - [Blob Storage](../design/Blob%20Storage.md) — why blobs are stored beside the
   knowledge base and how they are served.
+- [Blob References](../design/Blob%20References.md) — why a blob reference is a
+  closed canonical value and how garbage collection recognizes it.
 - [Computation in Agent Text Format](computation.md) — how objects evaluate,
   translated from [Chapter 3](../public/3%20-%20Computation.md).
 - [Grammar card](grammar.md) — a one-page construct reference.

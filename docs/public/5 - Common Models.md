@@ -92,6 +92,18 @@ The value of the `list_item` property is the first element of the list and the v
 ⟩
 ```
 
+### Canonical Lists
+
+A _canonical list_ is a list in the canonical representation:
+
+- the empty composite `⟨⟩` is the empty canonical list;
+- canonical text and canonical bytes are canonical lists;
+- every other canonical list is a composite with exactly two properties: one `list_item ·· %item%` and one `list_tail ·· %tail%`, where `%tail%` is itself a canonical list.
+
+No list cell may have any additional property, at any depth along the `list_tail` chain. The value of `list_item` is ordinary data and need not itself be canonical.
+
+The definition is stricter than the open list model above. An ordinary list may carry additional properties, and its tail only has to be a list; a canonical list may not. Atoms, constructions, and non-empty deferred sets are not canonical lists. An empty deferred set is a canonical list because its materialised form is the empty composite. A function value is checked through its object form.
+
 ## Characters
 
 A Unicode code point can be modelled as `⟨code_point ·· %integer%⟩` where `%integer%` is an integer between 0 and 0x10FFFF that does not represent a surrogate code point (0xD800 to 0xDFFF). Such an object is a _character_.
@@ -153,24 +165,56 @@ Bytes / binary data can be modelled as a list of bytes. It is stored as actual b
 ## Blobs
 
 A _blob_ is an opaque sequence of bytes stored beside the knowledge base file,
-not inside it. Its id is the BLAKE3-256 hash of the content. The hash is a list
-of 32 bytes; the same id is written as exactly 64 lowercase hexadecimal
-characters in blob store file names and the HTTP API.
+not inside it. Its id is the BLAKE3-256 hash of the content. As an object, the id
+is a canonical list of exactly 32 bytes in hash order; the same id is written as
+exactly 64 lowercase hexadecimal characters in blob store file names and the
+HTTP API. The two spellings are not interchangeable: the object id is bytes.
+Text, including a 64-character hexadecimal string, an open byte list, and a byte
+list of any other length are not valid ids.
 
-A statement refers to a blob with a canonical _blob reference_: a composite
-with exactly one `blob_reference` property whose value is the list of the 32 id
-bytes.
+A statement refers to a blob with a canonical _blob reference_ object: a
+composite with exactly one property, `blob_reference ·· %id%`, whose value
+`%id%` is a canonical list of exactly the 32 id bytes.
 
 ```
-⟨blob_reference ·· [x01, x23, …, xef]⟩
+⟨blob_reference ·· [0x01, 0x23, …, 0xef]⟩
 ```
 
-The value is a canonical list of the 32 id bytes in hash order. Host objects
-stay open and associate with a blob through ordinary properties whose values
-are these reference objects. Blobs are not atoms and do not appear in
-`evaluate` or `valuesOf`; the reference is ordinary knowledge, while the bytes
-live in the sibling blob store. The on-disk layout is specified in
-[Blob Store](../spec/Blob%20Store.md).
+The reference object is closed: it has exactly one property and no place for
+metadata. Host objects stay open and associate with a blob through ordinary
+properties whose values are these reference objects. Metadata about a stored
+file therefore belongs on a wrapper object around the reference:
+
+```
+⟨
+    content ·· ⟨blob_reference ·· [0x01, 0x23, …, 0xef]⟩,
+    name ·· "logo.png",
+    media_type ·· "image/png"
+⟩
+```
+
+A set of references contains reference objects, never raw ids:
+
+```
+{
+    ⟨blob_reference ·· [0x01, 0x23, …, 0xef]⟩,
+    ⟨blob_reference ·· [0x11, 0x45, …, 0xaa]⟩
+}
+```
+
+The following is a set of ordinary byte lists, not a set of references:
+
+```
+{
+    [0x01, 0x23, …, 0xef],
+    [0x11, 0x45, …, 0xaa]
+}
+```
+
+Blobs are not atoms and do not appear in `evaluate` or `valuesOf`; the
+reference is ordinary knowledge, while the bytes live in the sibling blob store.
+The on-disk layout is specified in [Blob Store](../spec/Blob%20Store.md); the
+design rationale is recorded in [Blob References](../design/Blob%20References.md).
 
 ## Rational Numbers
 

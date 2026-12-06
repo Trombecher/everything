@@ -444,6 +444,12 @@ Two composite shapes have a dedicated text:
 The empty composite is at once the empty set, the empty list, and the empty
 composite. It has one text: `⟨⟩`.
 
+A blob reference is an ordinary value: `⟨blob_reference ·· %id%⟩` is a composite
+with exactly one property whose value `%id%` is canonical bytes of exactly the
+32 BLAKE3-256 id bytes in hash order. A raw id list such as
+`[0x01, …, 0xef]` without the `blob_reference` marker is ordinary data, not a
+reference.
+
 ## 8. Back transformation
 
 The back transformation takes objects, statements, or a knowledge, together with

@@ -52,12 +52,15 @@ collection.
 
 The server marks every blob id reachable from a statement. A reference is a
 canonical reference object: a composite with exactly one
-`blob_reference ·· [x01, x23, …, xef]` property anywhere inside an object,
-including inside other constructions and composites. The value must be canonical
-bytes of the 32 id bytes. GC also recognizes the `blob_reference` marker itself,
-so a bare marker with a canonical id is marked conservatively; raw byte lists and
-open, non-canonical lists are not references. Malformed values are ignored. The
-sweep then considers every stored id that is not marked.
+`blob_reference ·· [0x01, 0x23, …, 0xef]` property whose value is canonical
+bytes of exactly the 32 id bytes. Reference objects may appear anywhere inside a
+statement's object, including nested inside other constructions and composites.
+A raw id list without the marker is data, not a reference, and an open byte
+list, text, or a value of the wrong length is malformed. GC marks by the
+`blob_reference` marker: it also recognizes a bare marker construction with a
+canonical id and marks it conservatively, even though base validation rejects
+that construction as an object. The sweep then considers every stored id that is
+not marked.
 
 Fresh uploads are protected by a **one-hour grace period**
 (`BLOB_GARBAGE_GRACE_PERIOD`). Uploading a blob and storing the statement that
@@ -72,10 +75,12 @@ file.
 
 ## Resolved Decisions
 
-- **How a statement refers to a blob.** References use the canonical
-  `blob_reference ·· [x01, x23, …, xef]` property, where the value is the
-  canonical list of the 32 BLAKE3-256 id bytes in hash order. The atom and its
-  base constraint are implemented.
+- **How a statement refers to a blob.** The reference is the canonical object
+  `⟨blob_reference ·· %id%⟩`: a composite with exactly one `blob_reference`
+  property whose value is the canonical list of the 32 BLAKE3-256 id bytes in
+  hash order. Host objects stay open and associate through ordinary properties
+  whose values are reference objects. The atom and its base constraint are
+  implemented; the design rationale is in [Blob References](Blob%20References.md).
 - **Where trashing lives.** In the Explorer, which can move a blob's path to the
   desktop trash itself. The storage crate has no trash dependency and works on a
   headless server.
@@ -99,5 +104,6 @@ store are on different filesystems.
 ## See Also
 
 - [Blob Store](../spec/Blob%20Store.md) — the normative on-disk layout.
+- [Blob References](Blob%20References.md) — the reference value and how GC recognizes it.
 - [Using the Knowledge Server](../agent/README.md) — the blob routes.
 - [Using everything_client](../agent/client.md) — the `blob` commands.

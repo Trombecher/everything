@@ -532,7 +532,7 @@ An object is an _is-node node_ iff it has the property `node_is_node ·· %inner
 
 An object is an _is-canonical-list node_ iff it has the property `node_is_canonical_list ·· %inner%`. It evaluates `%inner%`. The result is `true` iff the result is a canonical list, and `false` otherwise.
 
-Canonical text and canonical bytes are canonical lists, and the empty composite is the empty canonical list. Every other canonical list is a composite with exactly one `list_item` property, exactly one `list_tail` property, no other properties, and a `list_tail` value that is itself a canonical list. The value of `list_item` is not constrained.
+Canonical text and canonical bytes are canonical lists, and the empty composite is the empty canonical list (see [Canonical Lists](./5%20-%20Common%20Models.md#canonical-lists)). Every other canonical list is a composite with exactly one `list_item` property, exactly one `list_tail` property, no other properties, and a `list_tail` value that is itself a canonical list. The value of `list_item` is not constrained.
 
 The check is strict: unlike the open list model, any additional property means the object is not a canonical list. Atoms and constructions are never canonical lists. A deferred set is a canonical list iff it is empty, because its materialized form is then the empty composite. A function value is checked through its object form.
 
