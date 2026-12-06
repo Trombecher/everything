@@ -11,6 +11,7 @@ Instead of starting from tables, rows, and a fixed schema, Everything starts fro
 - **Computation is knowledge-relative.** Expressions, functions, and data share one object representation. Evaluation is pure, close to lambda calculus, and may consult the knowledge for atom properties, queries, and atom-defined functions.
 - **Validation is part of the model.** A knowledge can declare property constructors and non-constructed properties together with constraints. Validation checks that the knowledge is consistent with its own declarations, rather than imposing a fixed schema.
 - **Persistence is a first-class format.** A knowledge base lives in a single versioned file with an append-only change log, commit records, and compaction. A crash leaves at most an uncommitted tail that is discarded on load, and a successful store is synced to disk before it returns.
+- **Opaque bytes live beside the knowledge.** Blobs are stored in a sibling directory and referred to by content hash. A statement holds a canonical blob reference; the bytes themselves are not part of the knowledge file.
 
 ## A small taste
 
@@ -44,7 +45,7 @@ Child positions contain nodes, so plain data is wrapped in an explicit literal n
 
 ## Project status
 
-Everything is under active development. The workspace currently contains the core object model, the computation system, validation, a persistent file-backed knowledge base, the agent text format, an HTTP server plus headless binary for serving a knowledge base, and a command-line client for reading and writing one. There is no end-user application or stable public API yet; expect interfaces and formats to change.
+Everything is under active development. The workspace currently contains the core object model, the computation system, validation, a persistent file-backed knowledge base, a blob store, the agent text format, an HTTP server plus headless binary for serving a knowledge base, and a command-line client for reading, writing, and uploading blobs. There is no end-user application or stable public API yet; expect interfaces and formats to change.
 
 ## Repository layout
 
@@ -52,13 +53,14 @@ Everything is under active development. The workspace currently contains the cor
 | -------------------------- | -------------------------------------------------------------------------- |
 | `crates/everything`        | Object model, knowledge, validation, and the computation system.           |
 | `crates/everything_db`     | Persistence of a knowledge base in the versioned single-file format.       |
+| `crates/everything_blobs`  | Content-addressed store for opaque bytes kept beside the knowledge base.   |
 | `crates/everything_dsl`    | Parser and printer for the Agent Text Format.                              |
 | `crates/everything_wire`   | Shared JSON wire DTOs for the server API.                                  |
 | `crates/everything_client` | Command-line client and HTTP client library.                               |
 | `crates/everything_server` | Tauri-free HTTP server library and the headless `knowledge_server` binary. |
 | `crates/generate_ulids`    | Small utility that prints ULIDs for generating globally unique atom ids.   |
 | `docs/public`              | The guided documentation and conceptual chapters.                          |
-| `docs/spec`                | Normative specifications, including the file format.                       |
+| `docs/spec`                | Normative specifications, including the file format and blob store.        |
 | `docs/design`              | Design records explaining decisions and rejected alternatives.             |
 
 ## Building
@@ -87,10 +89,15 @@ cargo run -p everything_server -- knowledge.everything --create --base --port 30
 knowledge_server knowledge.everything --create --base --port 3000
 ```
 
-The binary prints the URL it serves. The HTTP API is documented in
+The binary prints the URL it serves. Replace `--base` with `--base-with-names`
+to also declare names and seed name data. The HTTP API is documented in
 [Using the Knowledge Server](./docs/agent/README.md); the desktop app in
 [Everything Explorer](https://github.com/Trombecher/everything-explorer) is one
 client of it.
+
+The server also exposes a blob store for opaque bytes in the sibling
+`knowledge.everything.blobs` directory. Blob ids are BLAKE3-256 hashes, and the
+storage layout is specified in [Blob Store](./docs/spec/Blob%20Store.md).
 
 ### Client
 
@@ -102,9 +109,17 @@ cargo run -p everything_client -- agent-context
 cargo run -p everything_client -- evaluate 'literal 1 + literal 2'
 ```
 
+Blobs are uploaded and downloaded as raw bytes rather than as text:
+
+```sh
+cargo run -p everything_client -- blob put logo.png
+cargo run -p everything_client -- blob get 3f0c… -o logo.png
+cargo run -p everything_client -- blob list
+```
+
 It talks to a running server at `http://127.0.0.1:3000` by default. See
 [Using everything_client](./docs/agent/client.md) for installation, the full
-command list, input modes, and paging.
+command list, input modes, blob commands, and paging.
 
 ## Documentation
 
@@ -115,10 +130,12 @@ The documentation is the best place to start:
 - [Chapter 2 — Knowledge](./docs/public/2%20-%20Knowledge.md): statements, properties, and property constructors.
 - [Chapter 3 — Computation](./docs/public/3%20-%20Computation.md): the evaluation model, node kinds, and implementation strategy.
 - [Chapter 4 — Validation](./docs/public/4%20-%20Validation.md): knowledge, object, and property validation.
-- [Chapter 5 — Common Models](./docs/public/5%20-%20Common%20Models.md): sets, integers, lists, characters, text, bytes, and rational numbers.
+- [Chapter 5 — Common Models](./docs/public/5%20-%20Common%20Models.md): sets, integers, lists, characters, text, bytes, blobs, and rational numbers.
 - [Chapter 6 — Across Knowledges](./docs/public/6%20-%20Across%20Knowledges.md): merging independently developed knowledge bases.
 - [Chapter 7 — Design Decisions](./docs/public/7%20-%20Design%20Decisions.md): notable modelling decisions and their rationale.
 - [File Format v1](./docs/spec/File%20Format%20v1.md): the byte-level format of a persistent knowledge base.
+- [Blob Store](./docs/spec/Blob%20Store.md): the on-disk layout of the content-addressed blob directory.
+- [Agent Text Format](./docs/spec/Agent%20Text%20Format.md): the normative text surface for objects and knowledge.
 - [Design records](./docs/design/README.md): longer discussions of specific design questions.
 
 ## Contributing
