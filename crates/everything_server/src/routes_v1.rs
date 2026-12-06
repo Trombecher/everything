@@ -25,9 +25,10 @@ use crate::{
     BaseKnowledge, WebServerState,
     evaluate::Evaluation,
     wire::{
-        DslEvaluateResponse, DslIteratorPage, DslValues, JsonChangeStatementsRequest,
-        JsonConstructionValuesRequest, JsonEvaluateResponse, JsonIteratorPage, JsonIteratorRequest,
-        JsonIteratorToken, JsonObject, JsonValidationEvent, JsonValidationResponse, ObjectFormat,
+        DslEvaluateResponse, DslIteratorPage, DslValues, JsonAddBaseKnowledgeRequest,
+        JsonChangeStatementsRequest, JsonConstructionValuesRequest, JsonEvaluateResponse,
+        JsonIteratorPage, JsonIteratorRequest, JsonIteratorToken, JsonObject, JsonValidationEvent,
+        JsonValidationResponse, ObjectFormat,
     },
 };
 
@@ -272,16 +273,29 @@ pub async fn change_statements(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Adds the base knowledge with names to the served knowledge base.
+/// Adds base knowledge to the served knowledge base.
+///
+/// The request body selects the variant with `withNames`; the field defaults to
+/// `false`, which adds the minimal base knowledge that is required for a valid
+/// knowledge base. With `true` the optional base knowledge with names is added
+/// instead, which is a superset that also names every built-in atom.
 ///
 /// Existing statements are kept, so this works on a non-empty knowledge base.
 /// Statements that are already present are not added again, so applying the
 /// base multiple times is a no-op.
-pub async fn add_base_knowledge_with_names(
+pub async fn add_base_knowledge(
     State(state): State<Arc<WebServerState>>,
+    body: Bytes,
 ) -> Result<StatusCode, (StatusCode, String)> {
+    let request: JsonAddBaseKnowledgeRequest = json_body(&body)?;
+    let base = if request.with_names {
+        BaseKnowledge::WithNames
+    } else {
+        BaseKnowledge::Base
+    };
+
     state
-        .add_base_knowledge(BaseKnowledge::WithNames)
+        .add_base_knowledge(base)
         .await
         .map_err(internal_error)?;
 

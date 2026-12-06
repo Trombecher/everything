@@ -486,6 +486,19 @@ fn blob_upload_responses_round_trip() {
 }
 
 #[test]
+fn add_base_knowledge_requests_default_to_the_minimal_base() {
+    let empty: JsonAddBaseKnowledgeRequest =
+        serde_json::from_str("{}").expect("an empty request deserializes");
+
+    assert!(!empty.with_names);
+
+    let named: JsonAddBaseKnowledgeRequest = serde_json::from_str(r#"{"withNames": true}"#)
+        .expect("a request with withNames deserializes");
+
+    assert!(named.with_names);
+}
+
+#[test]
 fn collect_garbage_requests_default_to_a_dry_run() {
     let empty: JsonCollectGarbageRequest =
         serde_json::from_str("{}").expect("an empty request deserializes");

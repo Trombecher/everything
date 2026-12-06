@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod base;
 mod blob;
 mod change;
 mod iterator;
@@ -16,6 +17,7 @@ mod validation;
 #[cfg(test)]
 mod tests;
 
+pub use base::JsonAddBaseKnowledgeRequest;
 pub use blob::{
     JsonBlobId, JsonBlobUploadResponse, JsonCollectGarbageRequest, JsonCollectGarbageResponse,
 };

@@ -387,8 +387,8 @@ impl KnowledgeServer {
                 post(routes_v1::change_statements),
             )
             .route(
-                "/api/v1/addBaseKnowledgeWithNames",
-                post(routes_v1::add_base_knowledge_with_names),
+                "/api/v1/addBaseKnowledge",
+                post(routes_v1::add_base_knowledge),
             )
             .route("/api/v1/validate", post(routes_v1::validate_knowledge))
             .route("/api/v1/compact", post(routes_v1::compact))

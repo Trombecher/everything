@@ -740,6 +740,54 @@ fn seeding_the_base_knowledge_is_idempotent() {
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn adds_the_minimal_base_knowledge_to_an_empty_knowledge() {
+    let server = TestServer::start().await;
+
+    let expected_atoms = BaseKnowledge::Base
+        .knowledge()
+        .clone()
+        .known_atoms()
+        .count();
+    assert!(expected_atoms > 0);
+
+    let response = server
+        .post("/api/v1/addBaseKnowledge", &json!({"withNames": false}))
+        .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let atoms = server
+        .get("/api/v1/knownAtoms")
+        .await
+        .json::<Vec<String>>()
+        .await
+        .expect("the known atoms are a JSON array of strings");
+    assert_eq!(atoms.len(), expected_atoms);
+
+    // The minimal base does not name the built-in atoms.
+    let names = server
+        .post("/api/v1/valuesOf", &atom_object(Atom::NAME))
+        .await
+        .json::<Value>()
+        .await
+        .expect("the response is JSON");
+    assert_eq!(names, json!([]));
+
+    // Applying the base again must not duplicate its statements.
+    let response = server.post("/api/v1/addBaseKnowledge", &json!({})).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let atoms_again = server
+        .get("/api/v1/knownAtoms")
+        .await
+        .json::<Vec<String>>()
+        .await
+        .expect("the known atoms are a JSON array of strings");
+    assert_eq!(atoms_again, atoms);
+
+    server.shutdown().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn adds_base_knowledge_with_names_to_a_non_empty_knowledge() {
     let server = TestServer::start_with(|knowledge| {
         seed_base_knowledge(knowledge, BaseKnowledge::Base).expect("the base knowledge is seeded");
@@ -763,11 +811,8 @@ async fn adds_base_knowledge_with_names_to_a_non_empty_knowledge() {
     .expect("the property count fits into usize");
 
     let response = server
-        .client
-        .post(server.url("/api/v1/addBaseKnowledgeWithNames"))
-        .send()
-        .await
-        .expect("the request succeeds");
+        .post("/api/v1/addBaseKnowledge", &json!({"withNames": true}))
+        .await;
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
 
     let names = server
@@ -783,11 +828,8 @@ async fn adds_base_knowledge_with_names_to_a_non_empty_knowledge() {
 
     // Applying the base again must not duplicate its statements.
     let response = server
-        .client
-        .post(server.url("/api/v1/addBaseKnowledgeWithNames"))
-        .send()
-        .await
-        .expect("the request succeeds");
+        .post("/api/v1/addBaseKnowledge", &json!({"withNames": true}))
+        .await;
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
 
     let names_again = server
