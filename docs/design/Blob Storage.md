@@ -51,11 +51,13 @@ reports candidates without deleting them. `{"dryRun": false}` applies the
 collection.
 
 The server marks every blob id reachable from a statement. A reference is a
-composite with exactly one `blob_reference ·· [x01, x23, …, xef]` property
-anywhere inside an object, including inside other constructions and composites.
-The value is a canonical list of the 32 id bytes. The list is parsed strictly;
-malformed values are ignored. The sweep then considers every stored id that is
-not marked.
+canonical reference object: a composite with exactly one
+`blob_reference ·· [x01, x23, …, xef]` property anywhere inside an object,
+including inside other constructions and composites. The value must be canonical
+bytes of the 32 id bytes. GC also recognizes the `blob_reference` marker itself,
+so a bare marker with a canonical id is marked conservatively; raw byte lists and
+open, non-canonical lists are not references. Malformed values are ignored. The
+sweep then considers every stored id that is not marked.
 
 Fresh uploads are protected by a **one-hour grace period**
 (`BLOB_GARBAGE_GRACE_PERIOD`). Uploading a blob and storing the statement that

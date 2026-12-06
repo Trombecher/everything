@@ -18,7 +18,7 @@ use std::{
 use axum::{Json, body::Bytes, extract::State, http::StatusCode};
 use everything::{
     knowledge::Knowledge,
-    model::{Atom, ByteComposite, Composite, CompositeApi, Object},
+    model::{Atom, Composite, Object},
 };
 use everything_blobs::{BlobId, BlobStore, RemoveBlobMode};
 use everything_wire::{JsonBlobId, JsonCollectGarbageRequest, JsonCollectGarbageResponse};
@@ -149,16 +149,20 @@ fn collect_garbage_blocking(
 
 /// Returns every blob id reachable from a statement object.
 ///
-/// A reference is a construction whose constructor is
-/// [`Atom::BLOB_REFERENCE`] and whose value is a list of exactly 32 bytes. The
-/// list is parsed strictly; malformed values are ignored. References may be
-/// nested anywhere inside constructions and composites.
+/// A reference is recognized by a [`Atom::BLOB_REFERENCE`] construction whose
+/// value is canonical bytes of exactly [`BlobId::LENGTH`] bytes. A canonical
+/// reference object is a composite with exactly one such construction, so
+/// reference objects are marked wherever they are nested. Because the marker
+/// construction itself is recognized, a bare marker with a canonical id is
+/// marked conservatively as well, even though base validation rejects it as an
+/// object. Raw byte lists without the marker are data, and open byte lists are
+/// not canonical bytes, so neither marks a blob. Malformed values are ignored.
 fn marked_blob_ids(knowledge: &Knowledge) -> BTreeSet<BlobId> {
     let mut marked = BTreeSet::new();
 
     for atom in knowledge.clone().known_atoms() {
         for object in knowledge.properties_of_atom(&atom) {
-            mark_object(&object, knowledge, &mut marked);
+            mark_object(&object, &mut marked);
         }
     }
 
@@ -166,72 +170,26 @@ fn marked_blob_ids(knowledge: &Knowledge) -> BTreeSet<BlobId> {
 }
 
 /// Adds the blob ids referenced by `object` and its nested objects.
-fn mark_object(object: &Object, knowledge: &Knowledge, marked: &mut BTreeSet<BlobId>) {
+fn mark_object(object: &Object, marked: &mut BTreeSet<BlobId>) {
     match object {
         Object::Atom(_) => {}
         Object::Construction(construction) => {
             if let Object::Atom(Atom::BLOB_REFERENCE) = construction.constructor.as_ref()
-                && let Some(id) = blob_id_from_value(&construction.value, knowledge)
+                && let Object::Composite(Composite::Bytes(bytes)) = construction.value.as_ref()
+                && let Ok(id) = <[u8; BlobId::LENGTH]>::try_from(bytes.as_slice())
             {
-                marked.insert(id);
+                marked.insert(BlobId(id));
             }
 
-            mark_object(&construction.constructor, knowledge, marked);
-            mark_object(&construction.value, knowledge, marked);
+            mark_object(&construction.constructor, marked);
+            mark_object(&construction.value, marked);
         }
         Object::Composite(composite) => {
             for member in composite.clone() {
-                mark_object(&member, knowledge, marked);
+                mark_object(&member, marked);
             }
         }
     }
-}
-
-/// Returns the blob id encoded by a reference value.
-///
-/// The value must be a list of exactly [`BlobId::LENGTH`] bytes. Canonical
-/// bytes are recognized directly; other list shapes are walked through the
-/// knowledge so that open lists work as well.
-fn blob_id_from_value(value: &Object, knowledge: &Knowledge) -> Option<BlobId> {
-    if let Object::Composite(Composite::Bytes(bytes)) = value {
-        return <[u8; BlobId::LENGTH]>::try_from(bytes.as_slice())
-            .ok()
-            .map(BlobId);
-    }
-
-    let mut bytes = [0_u8; BlobId::LENGTH];
-    let mut list = value.clone();
-
-    for byte in &mut bytes {
-        let Object::Composite(Composite::Byte(ByteComposite(item))) =
-            unique_list_value(&list, Atom::LIST_ITEM, knowledge)?
-        else {
-            return None;
-        };
-
-        *byte = item;
-        list = unique_list_value(&list, Atom::LIST_TAIL, knowledge)?;
-    }
-
-    // The tail after the 32nd byte must be the empty list; otherwise the value
-    // has more than 32 bytes.
-    match &list {
-        Object::Composite(composite) if composite.size() == 0 => Some(BlobId(bytes)),
-        _ => None,
-    }
-}
-
-/// Returns the single value of the property `constructor` on `object`, if there
-/// is exactly one.
-fn unique_list_value(object: &Object, constructor: Atom, knowledge: &Knowledge) -> Option<Object> {
-    let mut values = knowledge.query_construction_values(object, constructor.into())?;
-    let value = values.next()?;
-
-    if values.next().is_some() {
-        return None;
-    }
-
-    Some(value)
 }
 
 fn internal_error(error: impl std::fmt::Display) -> (StatusCode, String) {

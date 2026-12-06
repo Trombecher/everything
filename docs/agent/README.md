@@ -336,12 +336,14 @@ run. `skippedRecent` lists unreferenced blobs younger than the one-hour grace
 period, which protects an upload before the statement that refers to it is
 stored.
 
-A reference is a composite with exactly one
-`blob_reference ·· [x01, x23, …, xef]` property, anywhere inside a statement's
-object. The value is a canonical list of the 32 id bytes. Lists are parsed
-strictly; a malformed value does not keep a blob alive. Deletion is permanent; a
-client that wants reversible removal must move the blob itself before
-collecting. Invalid JSON is `400`.
+A statement refers to a blob through a canonical reference object: a composite
+with exactly one `blob_reference ·· [x01, x23, …, xef]` property, anywhere inside
+the statement's object. The value must be canonical bytes of exactly the 32 id
+bytes. GC also recognizes the `blob_reference` marker itself, so a bare marker
+with a canonical id is marked conservatively; raw byte lists and open,
+non-canonical lists do not keep a blob alive. Malformed values are ignored.
+Deletion is permanent; a client that wants reversible removal must move the blob
+itself before collecting. Invalid JSON is `400`.
 
 ## Aliases
 

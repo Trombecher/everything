@@ -388,10 +388,12 @@ different knowledge base.
 ## Garbage collection
 
 `collect-garbage` removes blobs that no statement refers to. A statement refers
-to a blob with a canonical blob reference: a composite with exactly one
-`blob_reference ·· [x01, x23, …, xef]` property, whose value is the canonical
-list of the 32 id bytes. A blob that is still mentioned anywhere inside a
-statement's object is kept.
+to a blob with a canonical reference object: a composite with exactly one
+`blob_reference ·· [x01, x23, …, xef]` property, whose value is canonical bytes
+of the 32 id bytes. A blob that is still mentioned anywhere inside a statement's
+object is kept. GC also recognizes the `blob_reference` marker itself, so a bare
+marker with a canonical id is marked conservatively; raw byte lists and open,
+non-canonical lists are not references.
 
 Without `--apply` the command is a dry run. It lists candidates but deletes
 nothing:

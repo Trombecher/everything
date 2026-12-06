@@ -238,20 +238,22 @@ fn object_json(object: &Object) -> Value {
     }
 }
 
-/// Builds the `blob_reference ·· [<32 id bytes>]` property construction.
+/// Builds a canonical reference object: a composite with exactly one
+/// `blob_reference ·· <32 id bytes>` property.
 fn blob_reference(id: &str) -> Object {
     let id = id.parse::<BlobId>().expect("the test uses a valid blob id");
-
-    Construction::new(
+    let property = Construction::new(
         Atom::BLOB_REFERENCE.into(),
         Composite::from(id.0.as_slice()).into(),
     )
-    .into()
+    .into();
+
+    Composite::from([property]).into()
 }
 
-/// A statement object that refers to a blob from inside a composite.
+/// A valid statement object that is a canonical blob reference.
 fn blob_statement_object(id: &str) -> Object {
-    Composite::from([blob_reference(id)]).into()
+    blob_reference(id)
 }
 
 /// Builds a node, i.e. a composite containing one property construction.
@@ -1107,13 +1109,9 @@ async fn garbage_collection_keeps_a_nested_reference() {
     let content = b"nested blob";
     let id = blake3::hash(content).to_hex().to_string();
 
-    // The `blob_reference` property sits inside a composite, which itself sits
-    // inside a `contains` construction.
-    let nested: Object = Construction::new(
-        Atom::CONTAINS.into(),
-        Composite::from([blob_reference(&id)]).into(),
-    )
-    .into();
+    // The canonical reference object is the value of a `contains` construction,
+    // which itself sits inside the statement object.
+    let nested: Object = Construction::new(Atom::CONTAINS.into(), blob_reference(&id)).into();
     let statement = Statement {
         atom: Atom(2),
         object: nested,
